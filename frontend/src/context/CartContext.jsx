@@ -1,0 +1,109 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+
+const CartContext = createContext(null);
+const CART_KEY = 'cartora_cart';
+
+export const CartProvider = ({ children }) => {
+  const [items, setItems] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CART_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem(CART_KEY, JSON.stringify(items));
+  }, [items]);
+
+  const addToCart = useCallback((product, quantity = 1) => {
+    setItems((prev) => {
+      const existing = prev.find((i) => i._id === product._id);
+      if (existing) {
+        const nextQty = Math.min(product.stock || 99, existing.quantity + quantity);
+        return prev.map((i) =>
+          i._id === product._id ? { ...i, quantity: nextQty, stock: product.stock } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          _id: product._id,
+          name: product.name,
+          price: product.price,
+          image: product.image,
+          category: product.category,
+          stock: product.stock,
+          quantity: Math.min(product.stock || 99, Math.max(1, quantity)),
+        },
+      ];
+    });
+  }, []);
+
+  const updateQuantity = useCallback((productId, quantity) => {
+    if (quantity <= 0) {
+      setItems((prev) => prev.filter((i) => i._id !== productId));
+      return;
+    }
+    setItems((prev) =>
+      prev.map((i) =>
+        i._id === productId
+          ? { ...i, quantity: Math.min(i.stock || 99, quantity) }
+          : i
+      )
+    );
+  }, []);
+
+  const removeFromCart = useCallback((productId) => {
+    setItems((prev) => prev.filter((i) => i._id !== productId));
+  }, []);
+
+  const clearCart = useCallback(() => {
+    setItems([]);
+  }, []);
+
+  const subtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [items]
+  );
+
+  const itemCount = useMemo(
+    () => items.reduce((sum, item) => sum + item.quantity, 0),
+    [items]
+  );
+
+  const shippingFee = useMemo(() => {
+    if (items.length === 0) return 0;
+    return subtotal >= 1999 ? 0 : 99;
+  }, [items.length, subtotal]);
+
+  const totalAmount = subtotal + shippingFee;
+
+  return (
+    <CartContext.Provider
+      value={{
+        items,
+        itemCount,
+        subtotal,
+        shippingFee,
+        totalAmount,
+        drawerOpen,
+        setDrawerOpen,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+      }}
+    >
+      {children}
+    </CartContext.Provider>
+  );
+};
+
+export const useCart = () => {
+  const ctx = useContext(CartContext);
+  if (!ctx) throw new Error('useCart must be used within CartProvider');
+  return ctx;
+};

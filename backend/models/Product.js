@@ -1,0 +1,92 @@
+import mongoose from 'mongoose';
+
+const productSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Product name is required'],
+      trim: true,
+      maxlength: [140, 'Product name cannot exceed 140 characters'],
+    },
+    description: {
+      type: String,
+      required: [true, 'Product description is required'],
+      trim: true,
+      maxlength: [2000, 'Description cannot exceed 2000 characters'],
+    },
+    price: {
+      type: Number,
+      required: [true, 'Product price is required'],
+      min: [0, 'Price cannot be negative'],
+    },
+    compareAtPrice: {
+      type: Number,
+      min: [0, 'Compare-at price cannot be negative'],
+      default: null,
+    },
+    category: {
+      type: String,
+      required: [true, 'Category is required'],
+      trim: true,
+      enum: [
+        'Electronics',
+        'Apparel',
+        'Home & Living',
+        'Accessories',
+        'Footwear',
+        'Audio',
+        'Beauty',
+        'Other',
+      ],
+    },
+    brand: {
+      type: String,
+      trim: true,
+      default: 'Cartora',
+    },
+    sku: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    image: {
+      type: String,
+      required: [true, 'Product image is required'],
+      trim: true,
+    },
+    stock: {
+      type: Number,
+      required: [true, 'Stock quantity is required'],
+      min: [0, 'Stock cannot be negative'],
+      default: 0,
+    },
+    featured: {
+      type: Boolean,
+      default: false,
+    },
+    rating: {
+      type: Number,
+      min: 0,
+      max: 5,
+      default: 4.5,
+    },
+    reviewCount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+productSchema.index({ name: 'text', description: 'text', brand: 'text', category: 'text' });
+
+const Product = mongoose.model('Product', productSchema);
+export default Product;
