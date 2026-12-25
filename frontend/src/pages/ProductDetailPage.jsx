@@ -10,18 +10,22 @@ import {
   Truck,
   CheckCircle2,
   Camera,
+  ThumbsUp,
+  Trash2,
+  X,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
+import CameraModal from '../components/CameraModal';
 import { formatDate, formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
 const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const { addToCart, setDrawerOpen } = useCart();
   const { showToast } = useToast();
 
@@ -40,9 +44,15 @@ const ProductDetailPage = () => {
   const [editingReviewId, setEditingReviewId] = useState(null);
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState('');
+  const [editExistingPhotos, setEditExistingPhotos] = useState([]);
+  const [editExistingVideos, setEditExistingVideos] = useState([]);
   const [editPhotos, setEditPhotos] = useState([]);
   const [editVideos, setEditVideos] = useState([]);
   const [editBusy, setEditBusy] = useState(false);
+  const [cameraState, setCameraState] = useState({ open: false, mode: 'photo', target: 'new' });
+  const [reviewFilter, setReviewFilter] = useState('all'); // 'all' | 'media' | '5'..'1'
+  const [reviewSort, setReviewSort] = useState('newest'); // 'newest' | 'highest' | 'lowest' | 'helpful'
+  const [lightboxUrl, setLightboxUrl] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewPhotos, setReviewPhotos] = useState([]);
@@ -531,6 +541,15 @@ const ProductDetailPage = () => {
               />
 
               <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCameraState({ open: true, mode: 'photo', target: 'new' })}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50"
+                >
+                  <Camera className="h-4 w-4 text-[#c45500]" />
+                  Take Photo
+                </button>
+
                 <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50">
                   <Camera className="h-4 w-4 text-[#c45500]" />
                   Upload Photos (max 5)
@@ -546,6 +565,15 @@ const ProductDetailPage = () => {
                     className="sr-only"
                   />
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => setCameraState({ open: true, mode: 'video', target: 'new' })}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50"
+                >
+                  <Camera className="h-4 w-4 text-[#232f3e]" />
+                  Record Video
+                </button>
 
                 <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50">
                   <Camera className="h-4 w-4 text-[#232f3e]" />
@@ -591,12 +619,17 @@ const ProductDetailPage = () => {
                     </div>
                   ))}
                   {reviewVideos.map((file, i) => (
-                    <div key={`v-${i}`} className="relative px-3 py-2 rounded-lg bg-[#232f3e] text-[#febd69] text-[11px] font-bold flex items-center gap-2 border border-gray-500">
-                      <span className="truncate max-w-[140px]">🎥 {file.name}</span>
+                    <div key={`v-${i}`} className="relative rounded-lg overflow-hidden border border-gray-500 bg-black">
+                      <video
+                        src={URL.createObjectURL(file)}
+                        controls
+                        className="h-24 w-40 object-cover"
+                      />
                       <button
                         type="button"
                         onClick={() => setReviewVideos((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="text-white hover:text-rose-300 font-bold"
+                        className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                        aria-label="Remove video"
                       >
                         ×
                       </button>
@@ -619,20 +652,19 @@ const ProductDetailPage = () => {
                 </h3>
                 <div className="flex flex-wrap gap-2.5">
                   {allReviewPhotos.map((item, idx) => (
-                    <a
+                    <button
                       key={idx}
-                      href={resolveImageUrl(item.url)}
-                      target="_blank"
-                      rel="noreferrer"
+                      type="button"
+                      onClick={() => setLightboxUrl(resolveImageUrl(item.url))}
                       title={`Photo by ${item.name}`}
-                      className="block h-20 w-20 rounded-xl overflow-hidden border border-[#ddd] hover:border-[#f08804] transition-colors"
+                      className="block h-20 w-20 rounded-xl overflow-hidden border border-[#ddd] hover:border-[#f08804] transition-colors cursor-pointer"
                     >
                       <img
                         src={resolveImageUrl(item.url)}
                         alt={`Customer photo ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
-                    </a>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -660,13 +692,76 @@ const ProductDetailPage = () => {
           </div>
         )}
 
-        {/* Review List */}
-        {(product.reviews || []).length > 0 && (
-          <div className="space-y-4">
-            {product.reviews.map((rev, idx) => {
-              const isMine = myReviewIds.includes(String(rev._id));
-              const isEditing = editingReviewId === String(rev._id);
-              return (
+        {/* Filter & Sort Controls + Review List */}
+        {allReviews.length > 0 && (() => {
+          const filteredReviews = allReviews
+            .filter((r) => {
+              if (reviewFilter === 'media') {
+                return (r.photos?.length || 0) > 0 || (r.videos?.length || 0) > 0;
+              }
+              if (['5', '4', '3', '2', '1'].includes(reviewFilter)) {
+                return Number(r.rating) === Number(reviewFilter);
+              }
+              return true;
+            })
+            .slice()
+            .sort((a, b) => {
+              if (reviewSort === 'highest') return (b.rating || 0) - (a.rating || 0);
+              if (reviewSort === 'lowest') return (a.rating || 0) - (b.rating || 0);
+              if (reviewSort === 'helpful') return (b.helpfulCount || 0) - (a.helpfulCount || 0);
+              return new Date(b.createdAt) - new Date(a.createdAt);
+            });
+
+          return (
+            <div className="space-y-4">
+              {/* Filter Pills & Sort Select */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#ddd] rounded-xl p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'media', label: 'With Photos/Videos' },
+                    { id: '5', label: '5★' },
+                    { id: '4', label: '4★' },
+                    { id: '3', label: '3★' },
+                    { id: '2', label: '2★' },
+                    { id: '1', label: '1★' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setReviewFilter(f.id)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                        reviewFilter === f.id
+                          ? 'bg-[#232f3e] text-[#febd69] border-[#232f3e]'
+                          : 'bg-[#f7f7f7] text-[#131921] border-[#ddd] hover:border-[#232f3e]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={reviewSort}
+                  onChange={(e) => setReviewSort(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-[#ccc] bg-white text-xs font-bold text-[#131921] focus:outline-none focus:border-[#232f3e]"
+                >
+                  <option value="newest">Sort: Newest</option>
+                  <option value="helpful">Sort: Most Helpful</option>
+                  <option value="highest">Sort: Highest Rated</option>
+                  <option value="lowest">Sort: Lowest Rated</option>
+                </select>
+              </div>
+
+              {filteredReviews.length === 0 ? (
+                <p className="text-center text-sm text-[#565959] bg-white border border-[#ddd] rounded-xl py-8">
+                  No reviews match this filter.
+                </p>
+              ) : (
+                filteredReviews.map((rev, idx) => {
+                  const isMine = myReviewIds.includes(String(rev._id));
+                  const canDelete = isMine || isAdmin;
+                  const isEditing = editingReviewId === String(rev._id);
+                  return (
                 <div
                   key={rev._id || idx}
                   className="bg-white border border-[#ddd] rounded-2xl p-5 space-y-2.5"
@@ -686,10 +781,42 @@ const ProductDetailPage = () => {
                               setEditingReviewId(String(rev._id));
                               setEditRating(rev.rating || 5);
                               setEditComment(rev.comment || '');
+                              setEditExistingPhotos(Array.isArray(rev.photos) ? rev.photos : []);
+                              setEditExistingVideos(Array.isArray(rev.videos) ? rev.videos : []);
+                              setEditPhotos([]);
+                              setEditVideos([]);
                             }}
                             className="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-[11px] font-bold"
                           >
                             Edit Review
+                          </button>
+                        )}
+                        {canDelete && !isEditing && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm('Delete this review permanently?')) return;
+                              try {
+                                const { data } = await api.delete(
+                                  `/products/${product._id}/reviews/${rev._id}`
+                                );
+                                setProduct(data.product);
+                                if (isAuthenticated) {
+                                  const revCheck = await api.get(`/products/${product._id}/can-review`);
+                                  setCanReview(Boolean(revCheck.data?.canReview));
+                                  setHasReviewed(Boolean(revCheck.data?.hasReviewed));
+                                  setCanAddMedia(Boolean(revCheck.data?.canAddMedia));
+                                  setMyReviewIds(revCheck.data?.myReviewIds || []);
+                                }
+                                showToast('Review deleted');
+                              } catch (err) {
+                                showToast(err.message, 'error');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-[11px] font-bold"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
                           </button>
                         )}
                       </div>
@@ -720,6 +847,8 @@ const ProductDetailPage = () => {
                           const fd = new FormData();
                           fd.append('rating', String(editRating));
                           fd.append('comment', editComment.trim());
+                          fd.append('keepPhotos', JSON.stringify(editExistingPhotos));
+                          fd.append('keepVideos', JSON.stringify(editExistingVideos));
                           if (canAddMedia) {
                             editPhotos.forEach((f) => fd.append('photos', f));
                             editVideos.forEach((f) => fd.append('videos', f));
@@ -767,6 +896,14 @@ const ProductDetailPage = () => {
                       />
                       {canAddMedia && (
                         <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setCameraState({ open: true, mode: 'photo', target: 'edit' })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-[#c45500]" />
+                            Take Photo
+                          </button>
                           <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer">
                             <Camera className="h-3.5 w-3.5 text-[#c45500]" />
                             Add Photos ({editPhotos.length})
@@ -782,6 +919,14 @@ const ProductDetailPage = () => {
                               className="sr-only"
                             />
                           </label>
+                          <button
+                            type="button"
+                            onClick={() => setCameraState({ open: true, mode: 'video', target: 'edit' })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-[#232f3e]" />
+                            Record Video
+                          </button>
                           <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer">
                             <Camera className="h-3.5 w-3.5 text-[#232f3e]" />
                             Add Videos ({editVideos.length})
@@ -799,6 +944,106 @@ const ProductDetailPage = () => {
                           </label>
                         </div>
                       )}
+                      {/* Preview & Delete for Saved AND Newly Added Photos/Videos */}
+                      {(editExistingPhotos.length > 0 ||
+                        editExistingVideos.length > 0 ||
+                        editPhotos.length > 0 ||
+                        editVideos.length > 0) && (
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          {editExistingPhotos.map((url, idx) => (
+                            <div
+                              key={`ep-${idx}`}
+                              className="relative h-20 w-20 rounded-lg overflow-hidden border border-gray-500 bg-[#f7f7f7]"
+                            >
+                              <img
+                                src={resolveImageUrl(url)}
+                                alt={`Saved photo ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditExistingPhotos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                                aria-label="Delete saved photo"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+
+                          {editPhotos.map((file, idx) => (
+                            <div
+                              key={`np-${idx}`}
+                              className="relative h-20 w-20 rounded-lg overflow-hidden border border-emerald-600 bg-[#f7f7f7]"
+                            >
+                              <img
+                                src={URL.createObjectURL(file)}
+                                alt={file.name}
+                                className="w-full h-full object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditPhotos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                                aria-label="Remove new photo"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+
+                          {editExistingVideos.map((url, idx) => (
+                            <div
+                              key={`ev-${idx}`}
+                              className="relative rounded-lg overflow-hidden border border-gray-500 bg-black"
+                            >
+                              <video
+                                src={resolveImageUrl(url)}
+                                controls
+                                className="h-24 w-40 object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditExistingVideos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                                aria-label="Delete saved video"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+
+                          {editVideos.map((file, idx) => (
+                            <div
+                              key={`nv-${idx}`}
+                              className="relative rounded-lg overflow-hidden border border-emerald-600 bg-black"
+                            >
+                              <video
+                                src={URL.createObjectURL(file)}
+                                controls
+                                className="h-24 w-40 object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditVideos((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                                aria-label="Remove new video"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="flex gap-2">
                         <button
                           type="submit"
@@ -809,7 +1054,11 @@ const ProductDetailPage = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setEditingReviewId(null)}
+                          onClick={() => {
+                            setEditingReviewId(null);
+                            setEditPhotos([]);
+                            setEditVideos([]);
+                          }}
                           className="px-4 py-1.5 rounded-lg border border-gray-500 text-xs font-bold text-[#131921]"
                         >
                           Cancel
@@ -824,19 +1073,18 @@ const ProductDetailPage = () => {
                       {(rev.photos?.length > 0 || rev.videos?.length > 0) && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {(rev.photos || []).map((photo, pIdx) => (
-                            <a
+                            <button
                               key={`p-${pIdx}`}
-                              href={resolveImageUrl(photo)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block h-20 w-20 rounded-lg overflow-hidden border border-[#ddd] hover:border-[#f08804]"
+                              type="button"
+                              onClick={() => setLightboxUrl(resolveImageUrl(photo))}
+                              className="block h-20 w-20 rounded-lg overflow-hidden border border-[#ddd] hover:border-[#f08804] cursor-pointer"
                             >
                               <img
                                 src={resolveImageUrl(photo)}
                                 alt={`Review photo ${pIdx + 1}`}
                                 className="w-full h-full object-cover"
                               />
-                            </a>
+                            </button>
                           ))}
                           {(rev.videos || []).map((video, vIdx) => (
                             <video
@@ -848,14 +1096,86 @@ const ProductDetailPage = () => {
                           ))}
                         </div>
                       )}
+                      {/* Helpful Vote Button */}
+                      <div className="pt-2 flex items-center gap-3 border-t border-[#f0f2f2]">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!isAuthenticated) {
+                              showToast('Please login to mark reviews helpful', 'error');
+                              navigate('/login');
+                              return;
+                            }
+                            try {
+                              const { data } = await api.post(
+                                `/products/${product._id}/reviews/${rev._id}/helpful`
+                              );
+                              setProduct(data.product);
+                            } catch (err) {
+                              showToast(err.message, 'error');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7f7f7] hover:bg-[#febd69]/30 border border-[#d5d9d9] text-xs font-semibold text-[#131921]"
+                        >
+                          <ThumbsUp className="h-3.5 w-3.5 text-[#565959]" />
+                          Helpful ({rev.helpfulCount || 0})
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>
-              );
-            })}
-          </div>
-        )}
+                  );
+                })
+              )}
+            </div>
+          );
+        })()}
       </section>
+
+      {/* Fullscreen Photo Lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightboxUrl('')}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxUrl('')}
+            className="absolute top-5 right-5 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white"
+            aria-label="Close photo"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Customer review fullscreen"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-xl shadow-2xl object-contain"
+          />
+        </div>
+      )}
+
+      <CameraModal
+        isOpen={cameraState.open}
+        mode={cameraState.mode}
+        onClose={() => setCameraState((prev) => ({ ...prev, open: false }))}
+        onCapture={(file) => {
+          if (cameraState.mode === 'photo') {
+            if (cameraState.target === 'edit') {
+              setEditPhotos((prev) => [...prev, file].slice(0, 5));
+            } else {
+              setReviewPhotos((prev) => [...prev, file].slice(0, 5));
+            }
+          } else {
+            if (cameraState.target === 'edit') {
+              setEditVideos((prev) => [...prev, file].slice(0, 2));
+            } else {
+              setReviewVideos((prev) => [...prev, file].slice(0, 2));
+            }
+          }
+          showToast(cameraState.mode === 'photo' ? 'Photo captured!' : 'Video recorded!');
+        }}
+      />
     </div>
   );
 };

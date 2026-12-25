@@ -30,4 +30,25 @@ export const uploadToCloudinary = async (filePath, folder = 'cartora/products') 
   }
 };
 
+export const deleteFromCloudinary = async (secureUrl) => {
+  if (!isCloudinaryConfigured() || !secureUrl || !secureUrl.includes('res.cloudinary.com')) {
+    return;
+  }
+  try {
+    cloudinary.config({
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+    });
+    const isVideo = /\/video\/upload\//.test(secureUrl);
+    const match = secureUrl.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+$/);
+    if (!match || !match[1]) return;
+    await cloudinary.uploader.destroy(match[1], {
+      resource_type: isVideo ? 'video' : 'image',
+    });
+  } catch {
+    // non-fatal cleanup error
+  }
+};
+
 export default cloudinary;

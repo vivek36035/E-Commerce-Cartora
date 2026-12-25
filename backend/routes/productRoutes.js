@@ -8,6 +8,8 @@ import {
   deleteProduct,
   addProductReview,
   updateProductReview,
+  deleteProductReview,
+  toggleReviewHelpful,
   canReviewProduct,
 } from '../controllers/productController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
@@ -22,6 +24,8 @@ router.get('/:id', getProductById);
 
 router.post('/:id/reviews', protect, uploadReviewPhotos, addProductReview);
 router.put('/:id/reviews/:reviewId', protect, uploadReviewPhotos, updateProductReview);
+router.delete('/:id/reviews/:reviewId', protect, deleteProductReview);
+router.post('/:id/reviews/:reviewId/helpful', protect, toggleReviewHelpful);
 
 router.post('/', protect, adminOnly, uploadProductImages, createProduct);
 router.put('/:id', protect, adminOnly, uploadProductImages, updateProduct);

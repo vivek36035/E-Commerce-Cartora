@@ -1,6 +1,10 @@
 import Product from '../models/Product.js';
 import Order from '../models/Order.js';
-import { isCloudinaryConfigured, uploadToCloudinary } from '../config/cloudinary.js';
+import {
+  isCloudinaryConfigured,
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} from '../config/cloudinary.js';
 
 const resolveUploadedImage = async (file) => {
   if (isCloudinaryConfigured()) {
@@ -194,6 +198,7 @@ const sanitizeProductReviews = (product) => {
     comment: r.comment,
     photos: r.photos || [],
     videos: r.videos || [],
+    helpfulCount: Array.isArray(r.helpfulVotes) ? r.helpfulVotes.length : 0,
     createdAt: r.createdAt,
   }));
   return obj;
@@ -540,6 +545,32 @@ export const updateProductReview = async (req, res, next) => {
     review.rating = rating;
     review.comment = comment;
 
+    // Update kept existing photos/videos if provided by the editor (allows deleting saved media)
+    if (req.body.keepPhotos !== undefined) {
+      try {
+        const parsed = JSON.parse(req.body.keepPhotos);
+        if (Array.isArray(parsed)) {
+          const removed = (review.photos || []).filter((p) => !parsed.includes(p));
+          await Promise.all(removed.map((url) => deleteFromCloudinary(url)));
+          review.photos = (review.photos || []).filter((p) => parsed.includes(p));
+        }
+      } catch {
+        // ignore invalid JSON
+      }
+    }
+    if (req.body.keepVideos !== undefined) {
+      try {
+        const parsed = JSON.parse(req.body.keepVideos);
+        if (Array.isArray(parsed)) {
+          const removed = (review.videos || []).filter((v) => !parsed.includes(v));
+          await Promise.all(removed.map((url) => deleteFromCloudinary(url)));
+          review.videos = (review.videos || []).filter((v) => parsed.includes(v));
+        }
+      } catch {
+        // ignore invalid JSON
+      }
+    }
+
     // Amazon-style: owner can add photos/videos when editing their review anytime
     const photoFiles = Array.isArray(req.files?.photos) ? req.files.photos : [];
     const videoFiles = Array.isArray(req.files?.videos) ? req.files.videos : [];
@@ -564,6 +595,92 @@ export const updateProductReview = async (req, res, next) => {
     res.json({
       success: true,
       message: 'Review updated successfully!',
+      product: sanitizeProductReviews(product),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete a product review (owner or Admin moderation) & clean up Cloudinary media
+// @route   DELETE /api/products/:id/reviews/:reviewId
+// @access  Private (owner or Admin)
+export const deleteProductReview = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    const review = product.reviews.id(req.params.reviewId);
+    if (!review) {
+      res.status(404);
+      throw new Error('Review not found');
+    }
+
+    const isOwner = String(review.user) === String(req.user._id);
+    const isAdminUser = req.user.role === 'admin';
+    if (!isOwner && !isAdminUser) {
+      res.status(403);
+      throw new Error('Not authorized to delete this review.');
+    }
+
+    const mediaToDelete = [...(review.photos || []), ...(review.videos || [])];
+    await Promise.all(mediaToDelete.map((url) => deleteFromCloudinary(url)));
+
+    review.deleteOne();
+
+    const count = product.reviews.length;
+    const avg = count
+      ? product.reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / count
+      : 0;
+    product.rating = Number(avg.toFixed(1));
+    product.reviewCount = count;
+
+    await product.save();
+
+    res.json({
+      success: true,
+      message: 'Review deleted successfully.',
+      product: sanitizeProductReviews(product),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Toggle Helpful vote on a product review
+// @route   POST /api/products/:id/reviews/:reviewId/helpful
+// @access  Private
+export const toggleReviewHelpful = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    const review = product.reviews.id(req.params.reviewId);
+    if (!review) {
+      res.status(404);
+      throw new Error('Review not found');
+    }
+
+    if (!Array.isArray(review.helpfulVotes)) review.helpfulVotes = [];
+    const uid = String(req.user._id);
+    const idx = review.helpfulVotes.findIndex((id) => String(id) === uid);
+    if (idx >= 0) {
+      review.helpfulVotes.splice(idx, 1);
+    } else {
+      review.helpfulVotes.push(req.user._id);
+    }
+
+    await product.save();
+
+    res.json({
+      success: true,
+      helpfulCount: review.helpfulVotes.length,
       product: sanitizeProductReviews(product),
     });
   } catch (error) {

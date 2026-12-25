@@ -83,6 +83,10 @@ const productSchema = new mongoose.Schema(
             comment: { type: String, trim: true, default: '' },
             photos: { type: [String], default: [] },
             videos: { type: [String], default: [] },
+            helpfulVotes: {
+              type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+              default: [],
+            },
           },
           { timestamps: true }
         ),
