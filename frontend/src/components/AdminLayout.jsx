@@ -61,9 +61,9 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f3ee] flex flex-col lg:flex-row">
-      {/* Sidebar */}
-      <aside className="lg:w-64 bg-[#111111] text-white shrink-0 flex flex-col">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f5f3ee] flex flex-col lg:flex-row">
+      {/* Sidebar — fixed full viewport height */}
+      <aside className="lg:w-64 lg:h-screen lg:overflow-y-auto overscroll-contain bg-[#111111] text-white shrink-0 flex flex-col">
         <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between lg:block">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-[#b45309] text-white flex items-center justify-center font-serif text-lg">
@@ -126,14 +126,14 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
         </div>
       </aside>
 
-      {/* Main */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-[#374151] border-2 border-[#f97316] px-4 sm:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Main — independent scroll container */}
+      <div className="flex-1 min-w-0 flex flex-col lg:h-screen lg:overflow-y-auto overscroll-contain">
+        <header className="bg-[#ffd814] border-b-2 border-[#131921] px-4 sm:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-serif text-white leading-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#131921] leading-tight">
               {title}
             </h1>
-            {subtitle && <p className="text-sm text-gray-300 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-sm font-medium text-[#131921]/80 mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2.5">
             {/* Notification Bell for Low/Out-of-Stock Products */}

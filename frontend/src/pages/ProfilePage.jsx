@@ -528,6 +528,9 @@ const ProfilePage = () => {
                               <div key={idx} className="flex items-center justify-between text-sm">
                                 <span className="text-[#0f1111] font-medium">
                                   {item.name} × {item.quantity}
+                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[10px] font-bold">
+                                    {item.size || 'Free Size'}
+                                  </span>
                                 </span>
                                 <span className="text-[#565959] font-semibold">
                                   {formatPrice(item.price * item.quantity)}
@@ -535,11 +538,20 @@ const ProfilePage = () => {
                               </div>
                             ))}
                           </div>
-                          <div className="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between">
+                          <div className="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between gap-2">
                             <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1">
                               <RotateCcw className="h-3.5 w-3.5" />
                               7-day easy return eligible
                             </span>
+                            {order.status === 'Delivered' && order.items?.[0] && (
+                              <Link
+                                to={`/products/${order.items[0].product?._id || order.items[0].product || order.items[0]._id}#reviews`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                              >
+                                Write a Review
+                              </Link>
+                            )}
                           </div>
                         </div>
                       );
@@ -992,8 +1004,16 @@ const ProfilePage = () => {
                               {item.name}
                             </p>
                             <p className="text-xs text-[#565959]">
-                              Qty: {item.quantity} × {formatPrice(item.price)}
+                              Qty: {item.quantity} × {formatPrice(item.price)} · Variant:{' '}
+                              <span className="font-bold text-[#131921]">
+                                {item.size || 'Standard'}
+                              </span>
                             </p>
+                            {selectedOrder.status === 'Delivered' && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                Tap to Rate &amp; Upload Photos →
+                              </span>
+                            )}
                           </div>
                         </div>
                         <span className="font-bold text-[#131921] shrink-0">

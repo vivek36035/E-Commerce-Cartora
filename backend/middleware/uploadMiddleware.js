@@ -38,4 +38,32 @@ export const uploadProductImage = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
+export const uploadProductImages = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024 },
+}).fields([
+  { name: 'image', maxCount: 1 },
+  { name: 'images', maxCount: 10 },
+]);
+
+const mediaFileFilter = (_req, file, cb) => {
+  const allowedExt = /\.(jpe?g|png|webp|gif|mp4|webm|mov)$/i;
+  const allowedMime = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/i;
+  if (allowedExt.test(file.originalname) && allowedMime.test(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Only image (JPG, PNG, WEBP, GIF) and video (MP4, WEBM, MOV) files are allowed'), false);
+  }
+};
+
+export const uploadReviewPhotos = multer({
+  storage,
+  fileFilter: mediaFileFilter,
+  limits: { fileSize: 25 * 1024 * 1024 },
+}).fields([
+  { name: 'photos', maxCount: 5 },
+  { name: 'videos', maxCount: 2 },
+]);
+
 export { uploadsDir };

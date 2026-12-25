@@ -22,10 +22,14 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
   const isEditing = Boolean(product);
 
   const [form, setForm] = useState(initialForm);
+  const [sizes, setSizes] = useState([]);
+  const [customSizeInput, setCustomSizeInput] = useState('');
   const [customCategory, setCustomCategory] = useState('');
   const [availableCategories, setAvailableCategories] = useState(PRODUCT_CATEGORIES);
   const [imageMode, setImageMode] = useState('url'); // 'url' | 'file'
   const [imageFile, setImageFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
+  const [imageUrls, setImageUrls] = useState([]);
   const [previewUrl, setPreviewUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -72,11 +76,25 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
           featured: Boolean(product.featured),
         });
         setCustomCategory(isKnownCat ? '' : existingCat);
-        setPreviewUrl(resolveImageUrl(product.image || ''));
+        setSizes(Array.isArray(product.sizes) ? product.sizes : []);
+        setCustomSizeInput('');
+        const existingImgs =
+          Array.isArray(product.images) && product.images.length > 0
+            ? product.images
+            : product.image
+            ? [product.image]
+            : [];
+        setImageUrls(existingImgs);
+        setImageFiles([]);
+        setPreviewUrl(resolveImageUrl(existingImgs[0] || ''));
         setImageMode('url');
       } else {
         setForm({ ...initialForm, brand: 'Cartora' });
         setCustomCategory('');
+        setSizes([]);
+        setCustomSizeInput('');
+        setImageUrls([]);
+        setImageFiles([]);
         setPreviewUrl('');
         setImageMode('url');
       }
@@ -94,17 +112,26 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
   if (!isOpen) return null;
 
   const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image must be 5 MB or smaller.');
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const oversized = files.find((f) => f.size > 5 * 1024 * 1024);
+    if (oversized) {
+      setError(`"${oversized.name}" exceeds 5 MB limit.`);
       return;
     }
     setError('');
-    setImageFile(file);
-    const reader = new FileReader();
-    reader.onload = () => setPreviewUrl(String(reader.result));
-    reader.readAsDataURL(file);
+    setImageFile(files[0]);
+    setImageFiles((prev) => [...prev, ...files]);
+    e.target.value = '';
+  };
+
+  const handleAddUrl = () => {
+    const url = form.imageUrl.trim();
+    if (!url) return;
+    if (!imageUrls.includes(url)) {
+      setImageUrls((prev) => [...prev, url]);
+    }
+    setForm((prev) => ({ ...prev, imageUrl: '' }));
   };
 
   const handleSubmit = async (e) => {
@@ -115,8 +142,12 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
       setError('Product name and description are required.');
       return;
     }
-    if (!imageFile && !form.imageUrl.trim()) {
-      setError('Please upload a product image or provide an image URL.');
+    const finalUrls = [...imageUrls];
+    if (form.imageUrl.trim() && !finalUrls.includes(form.imageUrl.trim())) {
+      finalUrls.push(form.imageUrl.trim());
+    }
+    if (imageFiles.length === 0 && finalUrls.length === 0) {
+      setError('Please upload at least one product image or provide an image URL.');
       return;
     }
 
@@ -138,13 +169,11 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
       fd.append('brand', form.brand.trim());
       fd.append('sku', form.sku.trim());
       fd.append('stock', form.stock);
+      fd.append('sizes', JSON.stringify(sizes));
       fd.append('featured', String(form.featured));
+      fd.append('imageUrls', JSON.stringify(finalUrls));
 
-      if (imageMode === 'file' && imageFile) {
-        fd.append('image', imageFile);
-      } else {
-        fd.append('imageUrl', form.imageUrl.trim());
-      }
+      imageFiles.forEach((f) => fd.append('images', f));
 
       if (isEditing) {
         const { data } = await api.put(`/products/${product._id}`, fd);
@@ -167,12 +196,12 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-[#e7e4dc]">
-        <div className="sticky top-0 bg-white px-6 py-4 border-b border-[#e7e4dc] flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-[#ffd814] px-6 py-4 border-b-2 border-[#131921] flex items-center justify-between z-10">
           <div>
-            <h2 className="text-xl font-serif text-[#111111]">
+            <h2 className="text-xl font-extrabold text-[#131921]">
               {isEditing ? 'Edit Product' : 'Add New Product'}
             </h2>
-            <p className="text-xs text-[#66635c]">
+            <p className="text-xs font-medium text-[#131921]/80">
               {isEditing ? 'Update catalog details and stock' : 'Publish a new item directly to the storefront'}
             </p>
           </div>
@@ -330,11 +359,11 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
             </div>
           </div>
 
-          {/* Image Upload or URL */}
+          {/* Multiple Product Images (Upload files or add URLs) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold uppercase tracking-wider text-[#66635c]">
-                Product Image *
+                Product Images ({imageUrls.length + imageFiles.length}) *
               </label>
               <div className="inline-flex rounded-full border border-[#e7e4dc] p-0.5 bg-[#faf9f6]">
                 <button
@@ -345,7 +374,7 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                   }`}
                 >
                   <Link2 className="h-3 w-3" />
-                  Image URL
+                  Image URLs
                 </button>
                 <button
                   type="button"
@@ -355,54 +384,184 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                   }`}
                 >
                   <Upload className="h-3 w-3" />
-                  Upload File
+                  Upload Files
                 </button>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <div className="flex-1 w-full">
-                {imageMode === 'url' ? (
-                  <input
-                    type="text"
-                    value={form.imageUrl}
-                    onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                    placeholder="https://images.unsplash.com/..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-[#e7e4dc] rounded-xl focus:outline-none focus:bg-white focus:border-[#111111]"
-                  />
-                ) : (
-                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#d8d3c8] rounded-xl p-5 bg-[#faf9f6] hover:border-[#111111] cursor-pointer transition-colors text-center">
-                    <Upload className="h-5 w-5 text-[#66635c] mb-1.5" />
-                    <span className="text-xs font-semibold text-[#111111]">
-                      {imageFile ? imageFile.name : 'Click to upload JPG, PNG, or WEBP'}
-                    </span>
-                    <span className="text-[11px] text-[#8e8a80] mt-0.5">Maximum file size 5 MB</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      onChange={handleFileChange}
-                      className="sr-only"
-                    />
-                  </label>
-                )}
+            {imageMode === 'url' ? (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={form.imageUrl}
+                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddUrl();
+                    }
+                  }}
+                  placeholder="Paste direct image URL and click + Add Image"
+                  className="flex-1 px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-[#e7e4dc] rounded-xl focus:outline-none focus:bg-white focus:border-[#111111]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddUrl}
+                  className="px-4 py-2 rounded-xl bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
+                >
+                  + Add Image
+                </button>
               </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#d8d3c8] rounded-xl p-5 bg-[#faf9f6] hover:border-[#111111] cursor-pointer transition-colors text-center">
+                <Upload className="h-5 w-5 text-[#66635c] mb-1.5" />
+                <span className="text-xs font-semibold text-[#111111]">
+                  Click to select 1 or more images (JPG, PNG, WEBP)
+                </span>
+                <span className="text-[11px] text-[#8e8a80] mt-0.5">
+                  Upload 4–5+ photos for the gallery (max 5 MB each, saved to Cloudinary)
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleFileChange}
+                  className="sr-only"
+                />
+              </label>
+            )}
 
-              <div className="h-24 w-24 rounded-xl border border-[#e7e4dc] bg-[#f2f0ea] overflow-hidden shrink-0 flex items-center justify-center">
-                {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="Preview"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = getFallbackImage('Preview');
-                    }}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <ImageIcon className="h-6 w-6 text-[#a8a49a]" />
-                )}
+            {/* Preview Grid */}
+            {(imageUrls.length > 0 || imageFiles.length > 0) && (
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
+                {imageUrls.map((url, idx) => (
+                  <div
+                    key={`url-${idx}`}
+                    className="relative aspect-square rounded-xl border border-[#d5d9d9] bg-[#f2f0ea] overflow-hidden group"
+                  >
+                    <img
+                      src={resolveImageUrl(url)}
+                      alt={`Product ${idx + 1}`}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = getFallbackImage('Image');
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                    {idx === 0 && (
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#131921]/85 text-[#febd69] text-[9px] font-bold">
+                        Main
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
+                      className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow-xs"
+                      aria-label="Remove image"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+
+                {imageFiles.map((file, idx) => {
+                  const blobUrl = URL.createObjectURL(file);
+                  return (
+                    <div
+                      key={`file-${idx}-${file.name}`}
+                      className="relative aspect-square rounded-xl border border-[#d5d9d9] bg-[#f2f0ea] overflow-hidden"
+                    >
+                      <img
+                        src={blobUrl}
+                        alt={file.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-700/90 text-white text-[9px] font-bold">
+                        New
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setImageFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow-xs"
+                        aria-label="Remove file"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
+            )}
+          </div>
+
+          {/* Manual Sizes Section (admin adds only the sizes needed) */}
+          <div className="rounded-xl bg-[#faf9f6] border border-[#e7e4dc] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#66635c]">
+                Variant
+              </label>
+              {sizes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSizes([])}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline"
+                >
+                  Clear all
+                </button>
+              )}
             </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={customSizeInput}
+                onChange={(e) => setCustomSizeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const val = customSizeInput.trim().toUpperCase();
+                    if (!val) return;
+                    if (!sizes.includes(val)) setSizes((prev) => [...prev, val]);
+                    setCustomSizeInput('');
+                  }
+                }}
+                placeholder="Type size or variant (e.g. M, XL, 9, 500 ml, 64 GB)"
+                className="flex-1 px-3 py-2 text-xs bg-white border border-[#e7e4dc] rounded-lg focus:outline-none focus:border-[#111111]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const val = customSizeInput.trim().toUpperCase();
+                  if (!val) return;
+                  if (!sizes.includes(val)) setSizes((prev) => [...prev, val]);
+                  setCustomSizeInput('');
+                }}
+                className="px-4 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
+              >
+                + Add Variant
+              </button>
+            </div>
+
+            {sizes.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {sizes.map((sz) => (
+                  <span
+                    key={sz}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#232f3e] text-[#febd69] text-xs font-bold"
+                  >
+                    {sz}
+                    <button
+                      type="button"
+                      onClick={() => setSizes((prev) => prev.filter((x) => x !== sz))}
+                      className="text-white/80 hover:text-white leading-none"
+                      aria-label={`Remove size ${sz}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Featured checkbox */}

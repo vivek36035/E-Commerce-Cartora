@@ -21,7 +21,7 @@ export const uploadToCloudinary = async (filePath, folder = 'cartora/products') 
   try {
     const result = await cloudinary.uploader.upload(filePath, {
       folder,
-      resource_type: 'image',
+      resource_type: 'auto',
     });
     return result.secure_url;
   } finally {

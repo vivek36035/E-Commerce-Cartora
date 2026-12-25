@@ -54,6 +54,7 @@ export const createOrder = async (req, res, next) => {
         image: product.image,
         price: product.price,
         quantity: qty,
+        size: item.size ? String(item.size).trim() : 'Free Size',
       });
 
       subtotal += product.price * qty;

@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import Order from '../models/Order.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../config/cloudinary.js';
 
 const resolveUploadedImage = async (file) => {
@@ -8,7 +9,77 @@ const resolveUploadedImage = async (file) => {
   return `/uploads/${file.filename}`;
 };
 
+const parseImageUrls = (raw) => {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((u) => String(u).trim()).filter(Boolean);
+  }
+  const str = String(raw).trim();
+  if (!str) return [];
+  try {
+    const parsed = JSON.parse(str);
+    if (Array.isArray(parsed)) return parsed.map((u) => String(u).trim()).filter(Boolean);
+  } catch {
+    // not JSON, fall back to newline/comma split
+  }
+  return str
+    .split(/[\n,]+/)
+    .map((u) => u.trim())
+    .filter(Boolean);
+};
+
+const collectUploadedFiles = (req) => {
+  const files = [];
+  if (req.file) files.push(req.file);
+  if (Array.isArray(req.files)) {
+    files.push(...req.files);
+  } else if (req.files && typeof req.files === 'object') {
+    if (Array.isArray(req.files.image)) files.push(...req.files.image);
+    if (Array.isArray(req.files.images)) files.push(...req.files.images);
+  }
+  return files;
+};
+
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const parseSizes = (raw) => {
+  if (!raw) return [];
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      list = Array.isArray(parsed) ? parsed : trimmed.split(',');
+    } catch {
+      list = trimmed.split(',');
+    }
+  }
+  const seen = new Set();
+  return list
+    .map((s) => String(s).trim().toUpperCase())
+    .filter((s) => {
+      if (!s || seen.has(s)) return false;
+      seen.add(s);
+      return true;
+    });
+};
+
+const buildFlexibleRegex = (str) => {
+  const cleaned = str.trim().replace(/[\s\-_]+/g, '');
+  if (!cleaned) return new RegExp(escapeRegex(str.trim()), 'i');
+  // Strip one or more trailing 's' (e.g. "tshirtsss", "shirts", "shoesss")
+  const base = cleaned.length > 3
+    ? cleaned.replace(/s+$/i, '') || cleaned
+    : cleaned;
+  const pattern = base
+    .split('')
+    .map((ch) => escapeRegex(ch))
+    .join('[\\s\\-_]*');
+  return new RegExp(pattern, 'i');
+};
 
 // @desc    Get all products with search, filter, sort, pagination
 // @route   GET /api/products
@@ -30,8 +101,14 @@ export const getProducts = async (req, res, next) => {
     const filter = {};
 
     if (search.trim()) {
-      const rx = new RegExp(escapeRegex(search.trim()), 'i');
-      filter.$or = [{ name: rx }, { description: rx }, { brand: rx }, { category: rx }];
+      const rx = buildFlexibleRegex(search);
+      filter.$or = [
+        { name: rx },
+        { description: rx },
+        { brand: rx },
+        { category: rx },
+        { sizes: rx },
+      ];
     }
 
     if (category && category !== 'All') {
@@ -107,6 +184,21 @@ export const getCategories = async (_req, res, next) => {
   }
 };
 
+// Sanitize reviews so only the reviewer's name is exposed publicly
+const sanitizeProductReviews = (product) => {
+  const obj = product.toObject ? product.toObject() : { ...product };
+  obj.reviews = (obj.reviews || []).map((r) => ({
+    _id: r._id,
+    name: r.name,
+    rating: r.rating,
+    comment: r.comment,
+    photos: r.photos || [],
+    videos: r.videos || [],
+    createdAt: r.createdAt,
+  }));
+  return obj;
+};
+
 // @desc    Get single product by ID
 // @route   GET /api/products/:id
 // @access  Public
@@ -117,7 +209,44 @@ export const getProductById = async (req, res, next) => {
       res.status(404);
       throw new Error('Product not found');
     }
-    res.json({ success: true, product });
+    res.json({ success: true, product: sanitizeProductReviews(product) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Check whether the logged-in customer can review this product (1 review per Delivered order)
+// @route   GET /api/products/:id/can-review
+// @access  Private
+export const canReviewProduct = async (req, res, next) => {
+  try {
+    const [deliveredCount, product] = await Promise.all([
+      Order.countDocuments({
+        user: req.user._id,
+        status: 'Delivered',
+        'items.product': req.params.id,
+      }),
+      Product.findById(req.params.id).select('reviews.user'),
+    ]);
+
+    const myReviews = product
+      ? (product.reviews || []).filter(
+          (r) => String(r.user) === String(req.user._id)
+        )
+      : [];
+    const userReviewCount = myReviews.length;
+
+    const canReview = deliveredCount > userReviewCount;
+    const hasReviewed = userReviewCount > 0 && !canReview;
+
+    res.json({
+      success: true,
+      canReview,
+      hasReviewed,
+      deliveredCount,
+      userReviewCount,
+      myReviewIds: myReviews.map((r) => String(r._id)),
+    });
   } catch (error) {
     next(error);
   }
@@ -137,18 +266,31 @@ export const createProduct = async (req, res, next) => {
       brand,
       sku,
       imageUrl,
+      imageUrls,
       image,
       stock,
+      sizes,
       featured,
     } = req.body;
 
-    const resolvedImage = req.file
-      ? await resolveUploadedImage(req.file)
-      : (imageUrl || image || '').trim();
+    const uploadedFiles = collectUploadedFiles(req);
+    const uploadedUrls = [];
+    for (const file of uploadedFiles) {
+      uploadedUrls.push(await resolveUploadedImage(file));
+    }
+
+    const extraUrls = [
+      ...parseImageUrls(imageUrls),
+      ...(imageUrl && imageUrl.trim() ? [imageUrl.trim()] : []),
+      ...(image && image.trim() ? [image.trim()] : []),
+    ];
+
+    const mergedImages = [...new Set([...extraUrls, ...uploadedUrls])];
+    const resolvedImage = mergedImages[0] || '';
 
     if (!resolvedImage) {
       res.status(400);
-      throw new Error('Please upload a product image or provide a valid image URL');
+      throw new Error('Please upload at least one product image or provide a valid image URL');
     }
 
     const parsedPrice = Number(price);
@@ -174,7 +316,9 @@ export const createProduct = async (req, res, next) => {
       brand: String(brand || 'Cartora').trim(),
       sku: String(sku || '').trim(),
       image: resolvedImage,
+      images: mergedImages,
       stock: Math.floor(parsedStock),
+      sizes: parseSizes(sizes),
       featured: featured === true || featured === 'true',
       createdBy: req.user._id,
     });
@@ -209,8 +353,10 @@ export const updateProduct = async (req, res, next) => {
       brand,
       sku,
       imageUrl,
+      imageUrls,
       image,
       stock,
+      sizes,
       featured,
     } = req.body;
 
@@ -225,14 +371,30 @@ export const updateProduct = async (req, res, next) => {
     if (brand !== undefined) product.brand = String(brand).trim();
     if (sku !== undefined) product.sku = String(sku).trim();
     if (stock !== undefined) product.stock = Math.max(0, Math.floor(Number(stock)));
+    if (sizes !== undefined) product.sizes = parseSizes(sizes);
     if (featured !== undefined) product.featured = featured === true || featured === 'true';
 
-    if (req.file) {
-      product.image = await resolveUploadedImage(req.file);
-    } else if (imageUrl && imageUrl.trim()) {
-      product.image = imageUrl.trim();
-    } else if (image && image.trim()) {
-      product.image = image.trim();
+    const uploadedFiles = collectUploadedFiles(req);
+    const uploadedUrls = [];
+    for (const file of uploadedFiles) {
+      uploadedUrls.push(await resolveUploadedImage(file));
+    }
+
+    const hasUrlList = imageUrls !== undefined;
+    const baseUrls = hasUrlList
+      ? parseImageUrls(imageUrls)
+      : imageUrl && imageUrl.trim()
+      ? [imageUrl.trim()]
+      : image && image.trim()
+      ? [image.trim()]
+      : null;
+
+    if (uploadedUrls.length > 0 || baseUrls !== null) {
+      const nextImages = [...new Set([...(baseUrls ?? product.images ?? [product.image]), ...uploadedUrls])].filter(Boolean);
+      if (nextImages.length > 0) {
+        product.images = nextImages;
+        product.image = nextImages[0];
+      }
     }
 
     const updated = await product.save();
@@ -259,6 +421,142 @@ export const deleteProduct = async (req, res, next) => {
     res.json({
       success: true,
       message: 'Product deleted successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Add a customer review with optional photos (Delivered orders only)
+// @route   POST /api/products/:id/reviews
+// @access  Private
+export const addProductReview = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    const deliveredCount = await Order.countDocuments({
+      user: req.user._id,
+      status: 'Delivered',
+      'items.product': product._id,
+    });
+
+    if (deliveredCount === 0) {
+      res.status(403);
+      throw new Error('You can only review and upload photos after your order is delivered.');
+    }
+
+    const userReviewCount = (product.reviews || []).filter(
+      (r) => String(r.user) === String(req.user._id)
+    ).length;
+
+    if (userReviewCount >= deliveredCount) {
+      res.status(409);
+      throw new Error(
+        'You have already reviewed this purchase. Buy again and wait for delivery to leave another review.'
+      );
+    }
+
+    const rating = Number(req.body.rating);
+    const comment = String(req.body.comment || '').trim();
+    if (!rating || rating < 1 || rating > 5) {
+      res.status(400);
+      throw new Error('Please choose a star rating between 1 and 5.');
+    }
+
+    const photoUrls = [];
+    const videoUrls = [];
+    const photoFiles = Array.isArray(req.files)
+      ? req.files
+      : Array.isArray(req.files?.photos)
+      ? req.files.photos
+      : [];
+    const videoFiles = Array.isArray(req.files?.videos) ? req.files.videos : [];
+
+    for (const file of photoFiles) {
+      photoUrls.push(await resolveUploadedImage(file));
+    }
+    for (const file of videoFiles) {
+      videoUrls.push(await resolveUploadedImage(file));
+    }
+
+    product.reviews.unshift({
+      user: req.user._id,
+      name: req.user.name,
+      rating,
+      comment,
+      photos: photoUrls,
+      videos: videoUrls,
+    });
+
+    const count = product.reviews.length;
+    const avg = count
+      ? product.reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / count
+      : product.rating || 4.5;
+
+    product.reviewCount = count;
+    product.rating = Number(avg.toFixed(1));
+
+    await product.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Review submitted! Thank you for your feedback.',
+      product: sanitizeProductReviews(product),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Edit own product review
+// @route   PUT /api/products/:id/reviews/:reviewId
+// @access  Private (owner only)
+export const updateProductReview = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    const review = product.reviews.id(req.params.reviewId);
+    if (!review) {
+      res.status(404);
+      throw new Error('Review not found');
+    }
+
+    if (String(review.user) !== String(req.user._id)) {
+      res.status(403);
+      throw new Error('You can only edit your own review.');
+    }
+
+    const rating = Number(req.body.rating);
+    const comment = String(req.body.comment || '').trim();
+    if (!rating || rating < 1 || rating > 5) {
+      res.status(400);
+      throw new Error('Please choose a star rating between 1 and 5.');
+    }
+
+    review.rating = rating;
+    review.comment = comment;
+
+    const count = product.reviews.length;
+    const avg = count
+      ? product.reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / count
+      : 0;
+    product.rating = Number(avg.toFixed(1));
+    product.reviewCount = count;
+
+    await product.save();
+
+    res.json({
+      success: true,
+      message: 'Review updated successfully!',
+      product: sanitizeProductReviews(product),
     });
   } catch (error) {
     next(error);

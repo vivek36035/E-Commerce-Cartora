@@ -9,23 +9,43 @@ import {
   ShieldCheck,
   Truck,
   CheckCircle2,
+  Camera,
 } from 'lucide-react';
 import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
+import { formatDate, formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
 const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { addToCart, setDrawerOpen } = useCart();
   const { showToast } = useToast();
 
   const [product, setProduct] = useState(null);
+  const [activeImage, setActiveImage] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Review state
+  const [canReview, setCanReview] = useState(false);
+  const [hasReviewed, setHasReviewed] = useState(false);
+  const [myReviewIds, setMyReviewIds] = useState([]);
+  const [editingReviewId, setEditingReviewId] = useState(null);
+  const [editRating, setEditRating] = useState(5);
+  const [editComment, setEditComment] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewPhotos, setReviewPhotos] = useState([]);
+  const [reviewVideos, setReviewVideos] = useState([]);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
 
   useEffect(() => {
     const loadProduct = async () => {
@@ -34,6 +54,37 @@ const ProductDetailPage = () => {
       try {
         const { data } = await api.get(`/products/${id}`);
         setProduct(data.product);
+        const gallery =
+          Array.isArray(data.product?.images) && data.product.images.length > 0
+            ? data.product.images
+            : data.product?.image
+            ? [data.product.image]
+            : [];
+        setActiveImage(gallery[0] || '');
+        setSelectedSize(data.product?.sizes?.[0] || '');
+
+        if (isAuthenticated) {
+          try {
+            const revCheck = await api.get(`/products/${id}/can-review`);
+            setCanReview(Boolean(revCheck.data?.canReview));
+            setHasReviewed(Boolean(revCheck.data?.hasReviewed));
+            setMyReviewIds(revCheck.data?.myReviewIds || []);
+          } catch {
+            setCanReview(false);
+            setHasReviewed(false);
+            setMyReviewIds([]);
+          }
+        } else {
+          setCanReview(false);
+          setHasReviewed(false);
+          setMyReviewIds([]);
+        }
+
+        if (window.location.hash === '#reviews') {
+          setTimeout(() => {
+            document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' });
+          }, 150);
+        }
       } catch (err) {
         setError(err.message);
       } finally {
@@ -41,7 +92,7 @@ const ProductDetailPage = () => {
       }
     };
     loadProduct();
-  }, [id]);
+  }, [id, isAuthenticated]);
 
   if (loading) return <LoadingSpinner fullScreen label="Loading product details..." />;
 
@@ -64,14 +115,40 @@ const ProductDetailPage = () => {
   const hasDiscount = product.compareAtPrice && product.compareAtPrice > product.price;
   const outOfStock = product.stock <= 0;
 
+  // Always compute REAL rating, count, photos & videos from actual customer reviews
+  const allReviews = Array.isArray(product.reviews) ? product.reviews : [];
+  const actualReviewCount = allReviews.length;
+  const actualRating =
+    actualReviewCount > 0
+      ? allReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / actualReviewCount
+      : 0;
+  const allReviewPhotos = allReviews.flatMap((r) =>
+    (r.photos || []).map((url) => ({ url, name: r.name }))
+  );
+  const allReviewVideos = allReviews.flatMap((r) =>
+    (r.videos || []).map((url) => ({ url, name: r.name }))
+  );
+
   const handleAdd = () => {
-    addToCart(product, quantity);
-    showToast(`Added ${quantity} × ${product.name} to your bag`);
+    const hasSizes = product.sizes?.length > 0;
+    if (hasSizes && !selectedSize) {
+      showToast('Please select a size first', 'error');
+      return;
+    }
+    addToCart(product, quantity, selectedSize);
+    showToast(
+      `Added ${quantity} × ${product.name}${selectedSize ? ` (Size ${selectedSize})` : ''} to your bag`
+    );
     setDrawerOpen(true);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, quantity);
+    const hasSizes = product.sizes?.length > 0;
+    if (hasSizes && !selectedSize) {
+      showToast('Please select a size first', 'error');
+      return;
+    }
+    addToCart(product, quantity, selectedSize);
     navigate('/checkout');
   };
 
@@ -86,19 +163,58 @@ const ProductDetailPage = () => {
       </Link>
 
       <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-        {/* Image */}
-        <div className="lg:col-span-6">
-          <div className="aspect-square rounded-3xl overflow-hidden bg-white border border-[#e7e4dc] shadow-sm">
-            <img
-              src={resolveImageUrl(product.image)}
-              alt={product.name}
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = getFallbackImage(product.category);
-              }}
-              className="w-full h-full object-cover"
-            />
-          </div>
+        {/* Flipkart-style Multi-Image Gallery */}
+        <div className="lg:col-span-6 space-y-3">
+          {(() => {
+            const gallery =
+              Array.isArray(product.images) && product.images.length > 0
+                ? product.images
+                : product.image
+                ? [product.image]
+                : [];
+            const shown = activeImage || gallery[0] || product.image;
+            return (
+              <>
+                <div className="aspect-square rounded-3xl overflow-hidden bg-white border border-[#e7e4dc] shadow-sm">
+                  <img
+                    src={resolveImageUrl(shown)}
+                    alt={product.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = getFallbackImage(product.category);
+                    }}
+                    className="w-full h-full object-contain p-4 bg-white"
+                  />
+                </div>
+                {gallery.length > 1 && (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {gallery.map((imgUrl, idx) => (
+                      <button
+                        key={imgUrl + idx}
+                        type="button"
+                        onClick={() => setActiveImage(imgUrl)}
+                        className={`shrink-0 h-20 w-20 rounded-xl overflow-hidden bg-white border-2 transition-all ${
+                          shown === imgUrl
+                            ? 'border-[#f08804] shadow-md'
+                            : 'border-[#ddd] hover:border-[#232f3e]'
+                        }`}
+                      >
+                        <img
+                          src={resolveImageUrl(imgUrl)}
+                          alt={`${product.name} ${idx + 1}`}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = getFallbackImage(product.category);
+                          }}
+                          className="w-full h-full object-contain p-1"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* Info */}
@@ -120,12 +236,12 @@ const ProductDetailPage = () => {
               <div className="flex items-center gap-1">
                 <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
                 <span className="text-sm font-semibold text-[#111111]">
-                  {(product.rating || 4.5).toFixed(1)}
+                  {actualReviewCount > 0 ? actualRating.toFixed(1) : '0.0'}
                 </span>
               </div>
-              <span className="text-xs text-[#8e8a80]">
-                ({product.reviewCount || 0} reviews)
-              </span>
+              <a href="#reviews" className="text-xs text-[#007185] hover:underline font-medium">
+                ({actualReviewCount} {actualReviewCount === 1 ? 'review' : 'reviews'})
+              </a>
               {product.sku && (
                 <span className="text-xs text-[#8e8a80] border-l border-[#e7e4dc] pl-3">
                   SKU: {product.sku}
@@ -153,6 +269,41 @@ const ProductDetailPage = () => {
           <p className="text-sm sm:text-base text-[#524f49] leading-relaxed">
             {product.description}
           </p>
+
+          {/* Size Selector (one product image, selectable sizes) */}
+          {product.sizes?.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Select Variant
+                </span>
+                {selectedSize && (
+                  <span className="text-xs font-semibold text-[#131921]">
+                    Selected: <span className="text-[#c45500]">{selectedSize}</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {product.sizes.map((sz) => {
+                  const active = selectedSize === sz;
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setSelectedSize(sz)}
+                      className={`min-w-[48px] px-4 py-2 rounded-lg text-sm font-bold border-2 transition-all ${
+                        active
+                          ? 'bg-[#232f3e] text-[#febd69] border-[#232f3e] shadow-sm'
+                          : 'bg-white text-[#111111] border-[#d5d9d9] hover:border-[#232f3e]'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Stock Status */}
           <div className="flex items-center gap-2 text-sm font-medium">
@@ -233,6 +384,425 @@ const ProductDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Customer Reviews & Photo Upload Section */}
+      <section id="reviews" className="mt-14 pt-10 border-t border-[#e7e4dc] space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-[#131921]">
+              Customer Reviews &amp; Photos
+            </h2>
+            <p className="text-xs text-[#565959] mt-0.5">
+              {actualReviewCount} verified customer review
+              {actualReviewCount === 1 ? '' : 's'}
+            </p>
+          </div>
+        </div>
+
+        {/* 5★ to 1★ Star Rating Breakdown */}
+        <div className="bg-white border border-[#ddd] rounded-2xl p-6 grid sm:grid-cols-12 gap-6 items-center">
+          <div className="sm:col-span-4 text-center sm:border-r sm:border-[#eee] sm:pr-6">
+            <p className="text-4xl font-extrabold text-[#131921]">
+              {actualReviewCount > 0 ? actualRating.toFixed(1) : '0.0'}
+            </p>
+            <div className="flex items-center justify-center gap-0.5 my-2">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={`h-5 w-5 ${
+                    n <= Math.round(actualRating)
+                      ? 'fill-[#f08804] text-[#f08804]'
+                      : 'text-gray-300'
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs text-[#565959] font-medium">
+              Based on {actualReviewCount} review
+              {actualReviewCount === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          <div className="sm:col-span-8 space-y-2">
+            {[5, 4, 3, 2, 1].map((star) => {
+              const count = allReviews.filter((r) => Number(r.rating) === star).length;
+              const pct = actualReviewCount > 0 ? Math.round((count / actualReviewCount) * 100) : 0;
+              return (
+                <div key={star} className="flex items-center gap-3 text-xs">
+                  <span className="w-10 font-bold text-[#131921] flex items-center gap-0.5 shrink-0">
+                    {star}
+                    <Star className="h-3.5 w-3.5 fill-[#f08804] text-[#f08804]" />
+                  </span>
+                  <div className="flex-1 h-2.5 bg-[#f0f2f2] rounded-full overflow-hidden border border-[#e3e6e6]">
+                    <div
+                      className="h-full bg-[#f08804] rounded-full transition-all duration-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="w-14 text-right font-semibold text-[#565959] shrink-0">
+                    {count} ({pct}%)
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Write a Review Form — ONLY rendered for eligible delivered buyers or those who already reviewed */}
+        {(hasReviewed || (isAuthenticated && canReview)) && (
+          <div className="bg-amber-50/60 border border-gray-500 rounded-2xl p-6">
+            <h3 className="text-base font-bold text-[#131921] mb-3">
+              Rate this product &amp; upload photos / videos
+            </h3>
+            {hasReviewed ? (
+              <p className="text-sm font-semibold text-emerald-700 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                You have already submitted a review for this product. Thank you for your feedback!
+              </p>
+            ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReviewError('');
+                setReviewBusy(true);
+                try {
+                  const fd = new FormData();
+                  fd.append('rating', String(reviewRating));
+                  fd.append('comment', reviewComment.trim());
+                  reviewPhotos.forEach((f) => fd.append('photos', f));
+                  reviewVideos.forEach((f) => fd.append('videos', f));
+                  const { data } = await api.post(`/products/${product._id}/reviews`, fd);
+                  setProduct(data.product);
+                  const revCheck = await api.get(`/products/${product._id}/can-review`);
+                  setCanReview(Boolean(revCheck.data?.canReview));
+                  setHasReviewed(Boolean(revCheck.data?.hasReviewed));
+                  setMyReviewIds(revCheck.data?.myReviewIds || []);
+                  setReviewComment('');
+                  setReviewPhotos([]);
+                  setReviewVideos([]);
+                  showToast('Review submitted! Thank you.');
+                } catch (err) {
+                  setReviewError(err.message);
+                } finally {
+                  setReviewBusy(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              {reviewError && (
+                <div className="rounded-lg bg-rose-50 border border-rose-300 px-3.5 py-2.5 text-xs text-rose-800">
+                  {reviewError}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase text-[#565959] mr-1">Your Rating:</span>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setReviewRating(n)}
+                    className="p-1"
+                    aria-label={`${n} stars`}
+                  >
+                    <Star
+                      className={`h-6 w-6 ${
+                        n <= reviewRating
+                          ? 'fill-[#f08804] text-[#f08804]'
+                          : 'text-gray-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Share what you liked or disliked about this product..."
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl focus:outline-none focus:border-[#131921]"
+              />
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50">
+                  <Camera className="h-4 w-4 text-[#c45500]" />
+                  Upload Photos (max 5)
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []).slice(0, 5);
+                      setReviewPhotos((prev) => [...prev, ...files].slice(0, 5));
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer hover:bg-gray-50">
+                  <Camera className="h-4 w-4 text-[#232f3e]" />
+                  Upload Videos (max 2)
+                  <input
+                    type="file"
+                    multiple
+                    accept="video/mp4,video/webm,video/quicktime"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []).slice(0, 2);
+                      setReviewVideos((prev) => [...prev, ...files].slice(0, 2));
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={reviewBusy}
+                  className="px-6 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold disabled:opacity-60"
+                >
+                  {reviewBusy ? 'Submitting...' : 'Submit Review'}
+                </button>
+              </div>
+
+              {(reviewPhotos.length > 0 || reviewVideos.length > 0) && (
+                <div className="flex flex-wrap gap-2">
+                  {reviewPhotos.map((file, i) => (
+                    <div key={`p-${i}`} className="relative h-16 w-16 rounded-lg overflow-hidden border border-gray-500">
+                      <img
+                        src={URL.createObjectURL(file)}
+                        alt={file.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setReviewPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  {reviewVideos.map((file, i) => (
+                    <div key={`v-${i}`} className="relative px-3 py-2 rounded-lg bg-[#232f3e] text-[#febd69] text-[11px] font-bold flex items-center gap-2 border border-gray-500">
+                      <span className="truncate max-w-[140px]">🎥 {file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setReviewVideos((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="text-white hover:text-rose-300 font-bold"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </form>
+            )}
+          </div>
+        )}
+
+        {/* Separate Customer Photos & Customer Videos Sections */}
+        {(allReviewPhotos.length > 0 || allReviewVideos.length > 0) && (
+          <div className="grid md:grid-cols-2 gap-5">
+            {allReviewPhotos.length > 0 && (
+              <div className="bg-white border border-[#ddd] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-[#131921]">
+                  Customer Photos ({allReviewPhotos.length})
+                </h3>
+                <div className="flex flex-wrap gap-2.5">
+                  {allReviewPhotos.map((item, idx) => (
+                    <a
+                      key={idx}
+                      href={resolveImageUrl(item.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Photo by ${item.name}`}
+                      className="block h-20 w-20 rounded-xl overflow-hidden border border-[#ddd] hover:border-[#f08804] transition-colors"
+                    >
+                      <img
+                        src={resolveImageUrl(item.url)}
+                        alt={`Customer photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {allReviewVideos.length > 0 && (
+              <div className="bg-white border border-[#ddd] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-[#131921]">
+                  Customer Videos ({allReviewVideos.length})
+                </h3>
+                <div className="flex flex-wrap gap-3">
+                  {allReviewVideos.map((item, idx) => (
+                    <div key={idx} className="space-y-1">
+                      <video
+                        src={resolveImageUrl(item.url)}
+                        controls
+                        className="h-32 rounded-xl border border-[#ddd] bg-black"
+                      />
+                      <p className="text-[10px] text-[#565959] font-medium">By {item.name}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Review List */}
+        {(product.reviews || []).length > 0 && (
+          <div className="space-y-4">
+            {product.reviews.map((rev, idx) => {
+              const isMine = myReviewIds.includes(String(rev._id));
+              const isEditing = editingReviewId === String(rev._id);
+              return (
+                <div
+                  key={rev._id || idx}
+                  className="bg-white border border-[#ddd] rounded-2xl p-5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-[#131921]">{rev.name}</p>
+                        {isMine && !isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(String(rev._id));
+                              setEditRating(rev.rating || 5);
+                              setEditComment(rev.comment || '');
+                            }}
+                            className="text-[11px] font-bold text-[#007185] hover:text-[#c45500] hover:underline"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#565959]">{formatDate(rev.createdAt)}</p>
+                    </div>
+                    {!isEditing && (
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`h-4 w-4 ${
+                              n <= rev.rating
+                                ? 'fill-[#f08804] text-[#f08804]'
+                                : 'text-gray-300'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {isEditing ? (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        setEditBusy(true);
+                        try {
+                          const { data } = await api.put(
+                            `/products/${product._id}/reviews/${rev._id}`,
+                            { rating: editRating, comment: editComment.trim() }
+                          );
+                          setProduct(data.product);
+                          setEditingReviewId(null);
+                          showToast('Review updated!');
+                        } catch (err) {
+                          showToast(err.message, 'error');
+                        } finally {
+                          setEditBusy(false);
+                        }
+                      }}
+                      className="space-y-3 pt-1"
+                    >
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setEditRating(n)}
+                            className="p-0.5"
+                          >
+                            <Star
+                              className={`h-5 w-5 ${
+                                n <= editRating
+                                  ? 'fill-[#f08804] text-[#f08804]'
+                                  : 'text-gray-300'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={editComment}
+                        onChange={(e) => setEditComment(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-gray-500 rounded-xl focus:outline-none focus:border-[#131921]"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          disabled={editBusy}
+                          className="px-4 py-1.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold disabled:opacity-60"
+                        >
+                          {editBusy ? 'Saving...' : 'Save Changes'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingReviewId(null)}
+                          className="px-4 py-1.5 rounded-lg border border-gray-500 text-xs font-bold text-[#131921]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      {rev.comment && (
+                        <p className="text-sm text-[#333] leading-relaxed">{rev.comment}</p>
+                      )}
+                      {(rev.photos?.length > 0 || rev.videos?.length > 0) && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {(rev.photos || []).map((photo, pIdx) => (
+                            <a
+                              key={`p-${pIdx}`}
+                              href={resolveImageUrl(photo)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block h-20 w-20 rounded-lg overflow-hidden border border-[#ddd] hover:border-[#f08804]"
+                            >
+                              <img
+                                src={resolveImageUrl(photo)}
+                                alt={`Review photo ${pIdx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                            </a>
+                          ))}
+                          {(rev.videos || []).map((video, vIdx) => (
+                            <video
+                              key={`v-${vIdx}`}
+                              src={resolveImageUrl(video)}
+                              controls
+                              className="h-28 rounded-lg border border-[#ddd] bg-black"
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

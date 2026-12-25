@@ -18,13 +18,17 @@ export const CartProvider = ({ children }) => {
     localStorage.setItem(CART_KEY, JSON.stringify(items));
   }, [items]);
 
-  const addToCart = useCallback((product, quantity = 1) => {
+  const addToCart = useCallback((product, quantity = 1, selectedSize = '') => {
     setItems((prev) => {
-      const existing = prev.find((i) => i._id === product._id);
+      const existing = prev.find(
+        (i) => i._id === product._id && (i.selectedSize || '') === (selectedSize || '')
+      );
       if (existing) {
         const nextQty = Math.min(product.stock || 99, existing.quantity + quantity);
         return prev.map((i) =>
-          i._id === product._id ? { ...i, quantity: nextQty, stock: product.stock } : i
+          i._id === product._id && (i.selectedSize || '') === (selectedSize || '')
+            ? { ...i, quantity: nextQty, stock: product.stock }
+            : i
         );
       }
       return [
@@ -36,6 +40,7 @@ export const CartProvider = ({ children }) => {
           image: product.image,
           category: product.category,
           stock: product.stock,
+          selectedSize: selectedSize || '',
           quantity: Math.min(product.stock || 99, Math.max(1, quantity)),
         },
       ];

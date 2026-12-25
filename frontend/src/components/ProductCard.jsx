@@ -23,7 +23,11 @@ const ProductCard = ({ product }) => {
     setDrawerOpen(true);
   };
 
-  const rating = product.rating || 4.5;
+  const cardReviews = Array.isArray(product.reviews) ? product.reviews : [];
+  const rating =
+    cardReviews.length > 0
+      ? cardReviews.reduce((s, r) => s + Number(r.rating || 0), 0) / cardReviews.length
+      : 0;
 
   return (
     <Link
@@ -76,7 +80,7 @@ const ProductCard = ({ product }) => {
             ))}
           </div>
           <span className="text-xs text-[#007185] font-medium">
-            {rating.toFixed(1)}
+            {cardReviews.length > 0 ? rating.toFixed(1) : '0.0'}
           </span>
         </div>
 
@@ -91,9 +95,27 @@ const ProductCard = ({ product }) => {
           )}
         </div>
 
-        <p className="text-[11px] text-[#565959] mb-3">
+        <p className="text-[11px] text-[#565959] mb-2">
           <span className="font-bold text-[#007185]">FREE delivery</span> on orders over ₹1,999
         </p>
+
+        {product.sizes?.length > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2.5">
+            {product.sizes.slice(0, 5).map((sz) => (
+              <span
+                key={sz}
+                className="px-1.5 py-0.5 rounded bg-[#f3f3f3] border border-[#d5d9d9] text-[10px] font-bold text-[#131921]"
+              >
+                {sz}
+              </span>
+            ))}
+            {product.sizes.length > 5 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-semibold text-[#565959]">
+                +{product.sizes.length - 5}
+              </span>
+            )}
+          </div>
+        )}
 
         <button
           type="button"

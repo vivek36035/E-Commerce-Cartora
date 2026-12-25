@@ -92,7 +92,12 @@ const CartDrawer = () => {
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                  <p className="text-xs text-[#66635c] mt-0.5">{formatPrice(item.price)} each</p>
+                  <p className="text-xs text-[#66635c] mt-0.5">
+                    {formatPrice(item.price)} each · Variant:{' '}
+                    <span className="font-semibold text-[#131921]">
+                      {item.selectedSize || 'Standard'}
+                    </span>
+                  </p>
                   <div className="flex items-center justify-between mt-3">
                     <div className="inline-flex items-center border border-[#e7e4dc] rounded-full bg-[#faf9f6]">
                       <button

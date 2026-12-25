@@ -44,11 +44,19 @@ const productSchema = new mongoose.Schema(
       required: [true, 'Product image is required'],
       trim: true,
     },
+    images: {
+      type: [String],
+      default: [],
+    },
     stock: {
       type: Number,
       required: [true, 'Stock quantity is required'],
       min: [0, 'Stock cannot be negative'],
       default: 0,
+    },
+    sizes: {
+      type: [String],
+      default: [],
     },
     featured: {
       type: Boolean,
@@ -64,6 +72,22 @@ const productSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       default: 0,
+    },
+    reviews: {
+      type: [
+        new mongoose.Schema(
+          {
+            user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+            name: { type: String, required: true },
+            rating: { type: Number, required: true, min: 1, max: 5 },
+            comment: { type: String, trim: true, default: '' },
+            photos: { type: [String], default: [] },
+            videos: { type: [String], default: [] },
+          },
+          { timestamps: true }
+        ),
+      ],
+      default: [],
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

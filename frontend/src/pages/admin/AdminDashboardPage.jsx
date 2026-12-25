@@ -87,9 +87,9 @@ const AdminDashboardPage = () => {
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-sm font-bold shadow-xs transition-colors"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#232f3e] hover:bg-[#131921] border border-[#131921] text-white text-sm font-bold shadow-xs transition-colors"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4 text-[#febd69]" />
           Add Product
         </button>
       }

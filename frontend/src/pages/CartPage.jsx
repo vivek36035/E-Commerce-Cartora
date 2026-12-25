@@ -125,6 +125,9 @@ const CartPage = () => {
                   <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold mb-1">
                     {item.category}
                   </span>
+                  <span className="ml-1.5 inline-block px-2 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[10px] font-bold mb-1">
+                    Variant: {item.selectedSize || 'Standard'}
+                  </span>
                   <Link
                     to={`/products/${item._id}`}
                     className="block text-sm sm:text-base font-bold text-[#0f1111] hover:text-[#c45500] truncate"

@@ -153,7 +153,11 @@ const CheckoutPage = () => {
 
   const placeFinalOrder = async (extra = {}) => {
     const payload = {
-      items: items.map((i) => ({ productId: i._id, quantity: i.quantity })),
+      items: items.map((i) => ({
+        productId: i._id,
+        quantity: i.quantity,
+        size: i.selectedSize || 'Free Size',
+      })),
       shippingAddress: shipping,
       paymentMethod,
       ...extra,
@@ -424,7 +428,12 @@ const CheckoutPage = () => {
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-[#111111] truncate">{item.name}</p>
-                  <p className="text-xs text-[#66635c]">Qty {item.quantity}</p>
+                  <p className="text-xs text-[#66635c]">
+                    Qty {item.quantity} · Variant:{' '}
+                    <span className="font-semibold text-[#111111]">
+                      {item.selectedSize || 'Standard'}
+                    </span>
+                  </p>
                 </div>
                 <p className="text-sm font-bold text-[#111111]">
                   {formatPrice(item.price * item.quantity)}
