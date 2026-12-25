@@ -35,10 +35,13 @@ const ProductDetailPage = () => {
   // Review state
   const [canReview, setCanReview] = useState(false);
   const [hasReviewed, setHasReviewed] = useState(false);
+  const [canAddMedia, setCanAddMedia] = useState(false);
   const [myReviewIds, setMyReviewIds] = useState([]);
   const [editingReviewId, setEditingReviewId] = useState(null);
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState('');
+  const [editPhotos, setEditPhotos] = useState([]);
+  const [editVideos, setEditVideos] = useState([]);
   const [editBusy, setEditBusy] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -68,15 +71,18 @@ const ProductDetailPage = () => {
             const revCheck = await api.get(`/products/${id}/can-review`);
             setCanReview(Boolean(revCheck.data?.canReview));
             setHasReviewed(Boolean(revCheck.data?.hasReviewed));
+            setCanAddMedia(Boolean(revCheck.data?.canAddMedia));
             setMyReviewIds(revCheck.data?.myReviewIds || []);
           } catch {
             setCanReview(false);
             setHasReviewed(false);
+            setCanAddMedia(false);
             setMyReviewIds([]);
           }
         } else {
           setCanReview(false);
           setHasReviewed(false);
+          setCanAddMedia(false);
           setMyReviewIds([]);
         }
 
@@ -560,7 +566,7 @@ const ProductDetailPage = () => {
                 <button
                   type="submit"
                   disabled={reviewBusy}
-                  className="px-6 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold disabled:opacity-60"
+                  className="px-6 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-bold disabled:opacity-60"
                 >
                   {reviewBusy ? 'Submitting...' : 'Submit Review'}
                 </button>
@@ -667,8 +673,12 @@ const ProductDetailPage = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-bold text-[#131921]">{rev.name}</p>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Verified Purchase
+                        </span>
                         {isMine && !isEditing && (
                           <button
                             type="button"
@@ -677,7 +687,7 @@ const ProductDetailPage = () => {
                               setEditRating(rev.rating || 5);
                               setEditComment(rev.comment || '');
                             }}
-                            className="px-2.5 py-0.5 rounded-md bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-[11px] font-bold"
+                            className="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-[11px] font-bold"
                           >
                             Edit Review
                           </button>
@@ -707,12 +717,21 @@ const ProductDetailPage = () => {
                         e.preventDefault();
                         setEditBusy(true);
                         try {
+                          const fd = new FormData();
+                          fd.append('rating', String(editRating));
+                          fd.append('comment', editComment.trim());
+                          if (canAddMedia) {
+                            editPhotos.forEach((f) => fd.append('photos', f));
+                            editVideos.forEach((f) => fd.append('videos', f));
+                          }
                           const { data } = await api.put(
                             `/products/${product._id}/reviews/${rev._id}`,
-                            { rating: editRating, comment: editComment.trim() }
+                            fd
                           );
                           setProduct(data.product);
                           setEditingReviewId(null);
+                          setEditPhotos([]);
+                          setEditVideos([]);
                           showToast('Review updated!');
                         } catch (err) {
                           showToast(err.message, 'error');
@@ -746,11 +765,45 @@ const ProductDetailPage = () => {
                         onChange={(e) => setEditComment(e.target.value)}
                         className="w-full px-3 py-2 text-sm border border-gray-500 rounded-xl focus:outline-none focus:border-[#131921]"
                       />
+                      {canAddMedia && (
+                        <div className="flex flex-wrap gap-2">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer">
+                            <Camera className="h-3.5 w-3.5 text-[#c45500]" />
+                            Add Photos ({editPhotos.length})
+                            <input
+                              type="file"
+                              multiple
+                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              onChange={(e) => {
+                                const files = Array.from(e.target.files || []).slice(0, 5);
+                                setEditPhotos((prev) => [...prev, ...files].slice(0, 5));
+                                e.target.value = '';
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-500 text-xs font-bold text-[#131921] cursor-pointer">
+                            <Camera className="h-3.5 w-3.5 text-[#232f3e]" />
+                            Add Videos ({editVideos.length})
+                            <input
+                              type="file"
+                              multiple
+                              accept="video/mp4,video/webm,video/quicktime"
+                              onChange={(e) => {
+                                const files = Array.from(e.target.files || []).slice(0, 2);
+                                setEditVideos((prev) => [...prev, ...files].slice(0, 2));
+                                e.target.value = '';
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      )}
                       <div className="flex gap-2">
                         <button
                           type="submit"
                           disabled={editBusy}
-                          className="px-4 py-1.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold disabled:opacity-60"
+                          className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-bold disabled:opacity-60"
                         >
                           {editBusy ? 'Saving...' : 'Save Changes'}
                         </button>

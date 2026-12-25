@@ -323,17 +323,6 @@ const AuthPage = ({ initialMode = 'login' }) => {
                   {loginBusy ? 'Signing in...' : 'Login'}
                 </button>
               </form>
-
-              <div className="mt-5 pt-4 border-t border-[#eee] flex items-center justify-between text-xs">
-                <span className="text-[#565959]">Administrator?</span>
-                <Link
-                  to="/admin/login"
-                  className="inline-flex items-center gap-1 font-medium text-[#0066c0] hover:underline"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Admin Login
-                </Link>
-              </div>
             </div>
           </div>
 

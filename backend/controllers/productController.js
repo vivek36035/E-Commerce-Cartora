@@ -215,17 +215,17 @@ export const getProductById = async (req, res, next) => {
   }
 };
 
-// @desc    Check whether the logged-in customer can review this product (1 review per Delivered order)
+// @desc    Check whether the logged-in customer can review this product (Amazon-style: 1 editable review per customer per product)
 // @route   GET /api/products/:id/can-review
 // @access  Private
 export const canReviewProduct = async (req, res, next) => {
   try {
-    const [deliveredCount, product] = await Promise.all([
-      Order.countDocuments({
+    const [deliveredOrder, product] = await Promise.all([
+      Order.findOne({
         user: req.user._id,
         status: 'Delivered',
         'items.product': req.params.id,
-      }),
+      }).select('_id'),
       Product.findById(req.params.id).select('reviews'),
     ]);
 
@@ -234,17 +234,13 @@ export const canReviewProduct = async (req, res, next) => {
           (r) => String(r.user) === String(req.user._id)
         )
       : [];
-    const userReviewCount = myReviews.length;
-
-    const canReview = deliveredCount > userReviewCount;
-    const hasReviewed = userReviewCount > 0 && !canReview;
+    const hasReviewed = myReviews.length > 0;
 
     res.json({
       success: true,
-      canReview,
+      canReview: Boolean(deliveredOrder) && !hasReviewed,
       hasReviewed,
-      deliveredCount,
-      userReviewCount,
+      canAddMedia: hasReviewed,
       myReviewIds: myReviews.map((r) => String(r._id)),
     });
   } catch (error) {
@@ -438,25 +434,25 @@ export const addProductReview = async (req, res, next) => {
       throw new Error('Product not found');
     }
 
-    const deliveredCount = await Order.countDocuments({
+    const deliveredOrder = await Order.findOne({
       user: req.user._id,
       status: 'Delivered',
       'items.product': product._id,
-    });
+    }).select('_id');
 
-    if (deliveredCount === 0) {
+    if (!deliveredOrder) {
       res.status(403);
       throw new Error('You can only review and upload photos after your order is delivered.');
     }
 
-    const userReviewCount = (product.reviews || []).filter(
+    const alreadyReviewed = (product.reviews || []).some(
       (r) => String(r.user) === String(req.user._id)
-    ).length;
+    );
 
-    if (userReviewCount >= deliveredCount) {
+    if (alreadyReviewed) {
       res.status(409);
       throw new Error(
-        'You have already reviewed this purchase. Buy again and wait for delivery to leave another review.'
+        'You have already reviewed this product. You can edit your existing review anytime.'
       );
     }
 
@@ -543,6 +539,18 @@ export const updateProductReview = async (req, res, next) => {
 
     review.rating = rating;
     review.comment = comment;
+
+    // Amazon-style: owner can add photos/videos when editing their review anytime
+    const photoFiles = Array.isArray(req.files?.photos) ? req.files.photos : [];
+    const videoFiles = Array.isArray(req.files?.videos) ? req.files.videos : [];
+    for (const file of photoFiles) {
+      const url = await resolveUploadedImage(file);
+      review.photos = [...(review.photos || []), url].slice(0, 10);
+    }
+    for (const file of videoFiles) {
+      const url = await resolveUploadedImage(file);
+      review.videos = [...(review.videos || []), url].slice(0, 4);
+    }
 
     const count = product.reviews.length;
     const avg = count

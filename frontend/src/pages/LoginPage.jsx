@@ -144,17 +144,6 @@ const LoginPage = () => {
               </button>
             </div>
           </div>
-
-          <div className="mt-4 pt-3 border-t border-[#eee] flex items-center justify-between text-xs">
-            <span className="text-[#565959]">Store Administrator?</span>
-            <Link
-              to="/admin/login"
-              className="inline-flex items-center gap-1 font-medium text-[#0066c0] hover:text-[#c45500] hover:underline"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Admin Sign-In
-            </Link>
-          </div>
         </div>
 
         {/* Divider + Create Account */}

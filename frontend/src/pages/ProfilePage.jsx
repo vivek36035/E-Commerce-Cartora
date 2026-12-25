@@ -74,6 +74,7 @@ const ProfilePage = () => {
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [reviewStatusByProduct, setReviewStatusByProduct] = useState({});
 
   // Saved Addresses
   const storagePrefix = `cartora_${user?._id || 'guest'}`;
@@ -139,7 +140,32 @@ const ProfilePage = () => {
         setOrdersLoading(true);
         try {
           const { data } = await api.get('/orders/mine');
-          setOrders(data.orders || []);
+          const fetchedOrders = data.orders || [];
+          setOrders(fetchedOrders);
+
+          // Check review eligibility for each unique product in Delivered orders
+          const deliveredIds = [
+            ...new Set(
+              fetchedOrders
+                .filter((o) => o.status === 'Delivered')
+                .flatMap((o) => (o.items || []).map((it) => it.product?._id || it.product))
+                .filter(Boolean)
+                .map(String)
+            ),
+          ];
+          if (deliveredIds.length > 0) {
+            const entries = await Promise.all(
+              deliveredIds.map(async (pid) => {
+                try {
+                  const res = await api.get(`/products/${pid}/can-review`);
+                  return [pid, res.data];
+                } catch {
+                  return [pid, { canReview: true, hasReviewed: false }];
+                }
+              })
+            );
+            setReviewStatusByProduct(Object.fromEntries(entries));
+          }
         } catch (err) {
           showToast(err.message, 'error');
         } finally {
@@ -543,15 +569,22 @@ const ProfilePage = () => {
                               <RotateCcw className="h-3.5 w-3.5" />
                               7-day easy return eligible
                             </span>
-                            {order.status === 'Delivered' && order.items?.[0] && (
-                              <Link
-                                to={`/products/${order.items[0].product?._id || order.items[0].product || order.items[0]._id}#reviews`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
-                              >
-                                Write a Review
-                              </Link>
-                            )}
+                            {order.status === 'Delivered' && order.items?.[0] && (() => {
+                              const pid = String(
+                                order.items[0].product?._id || order.items[0].product || order.items[0]._id
+                              );
+                              const revStatus = reviewStatusByProduct[pid];
+                              const showEdit = revStatus?.hasReviewed && !revStatus?.canReview;
+                              return (
+                                <Link
+                                  to={`/products/${pid}#reviews`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                                >
+                                  {showEdit ? 'Edit Review' : 'Write a Review'}
+                                </Link>
+                              );
+                            })()}
                           </div>
                         </div>
                       );

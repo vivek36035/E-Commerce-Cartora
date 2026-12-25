@@ -21,7 +21,7 @@ router.get('/:id/can-review', protect, canReviewProduct);
 router.get('/:id', getProductById);
 
 router.post('/:id/reviews', protect, uploadReviewPhotos, addProductReview);
-router.put('/:id/reviews/:reviewId', protect, updateProductReview);
+router.put('/:id/reviews/:reviewId', protect, uploadReviewPhotos, updateProductReview);
 
 router.post('/', protect, adminOnly, uploadProductImages, createProduct);
 router.put('/:id', protect, adminOnly, uploadProductImages, updateProduct);

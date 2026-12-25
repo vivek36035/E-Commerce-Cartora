@@ -1,12 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
-const CART_KEY = 'cartora_cart';
 
 export const CartProvider = ({ children }) => {
+  const { user } = useAuth();
+  const cartKey = user?._id ? `cartora_cart_${user._id}` : 'cartora_cart_guest';
+
   const [items, setItems] = useState(() => {
     try {
-      const raw = localStorage.getItem(CART_KEY);
+      const raw = localStorage.getItem(cartKey);
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -14,9 +17,20 @@ export const CartProvider = ({ children }) => {
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Switch cart whenever logged-in user changes (and clear stale shared key)
   useEffect(() => {
-    localStorage.setItem(CART_KEY, JSON.stringify(items));
-  }, [items]);
+    localStorage.removeItem('cartora_cart');
+    try {
+      const raw = localStorage.getItem(cartKey);
+      setItems(raw ? JSON.parse(raw) : []);
+    } catch {
+      setItems([]);
+    }
+  }, [cartKey]);
+
+  useEffect(() => {
+    localStorage.setItem(cartKey, JSON.stringify(items));
+  }, [cartKey, items]);
 
   const addToCart = useCallback((product, quantity = 1, selectedSize = '') => {
     setItems((prev) => {
