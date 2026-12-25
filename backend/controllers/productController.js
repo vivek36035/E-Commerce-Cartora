@@ -226,7 +226,7 @@ export const canReviewProduct = async (req, res, next) => {
         status: 'Delivered',
         'items.product': req.params.id,
       }),
-      Product.findById(req.params.id).select('reviews.user'),
+      Product.findById(req.params.id).select('reviews'),
     ]);
 
     const myReviews = product

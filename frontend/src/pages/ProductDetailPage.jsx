@@ -677,9 +677,9 @@ const ProductDetailPage = () => {
                               setEditRating(rev.rating || 5);
                               setEditComment(rev.comment || '');
                             }}
-                            className="text-[11px] font-bold text-[#007185] hover:text-[#c45500] hover:underline"
+                            className="px-2.5 py-0.5 rounded-md bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-[11px] font-bold"
                           >
-                            Edit
+                            Edit Review
                           </button>
                         )}
                       </div>
