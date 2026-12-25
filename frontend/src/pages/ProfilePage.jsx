@@ -339,7 +339,7 @@ const ProfilePage = () => {
         {/* Layout: Sidebar + Active Section */}
         <div className="grid lg:grid-cols-12 gap-5 items-start">
           {/* Clean Sidebar Navigation */}
-          <aside className="lg:col-span-3 bg-white rounded-lg border border-gray-500 p-2.5 shadow-xs">
+          <aside className="lg:col-span-3 bg-white rounded-lg border-4 border-[#4b5563] p-2.5 shadow-xs">
             <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
               {TABS.map((t) => {
                 const active = activeTab === t.id;
@@ -364,10 +364,10 @@ const ProfilePage = () => {
           </aside>
 
           {/* Main Active Content Panel */}
-          <section className="lg:col-span-9 bg-amber-50/50 rounded-lg border border-gray-500 shadow-xs overflow-hidden">
-            {/* Panel Header — exact Buy Again yellow (#ffd814) */}
-            <div className="px-6 py-4 bg-[#ffd814] text-[#131921] border-b-2 border-[#131921] flex items-center gap-2.5">
-              <activeMeta.icon className="h-5 w-5 text-[#131921]" />
+          <section className="lg:col-span-9 bg-amber-50/50 rounded-lg border-4 border-[#4b5563] shadow-xs overflow-hidden">
+            {/* Panel Header — mid-dark grey */}
+            <div className="px-6 py-4 bg-[#4b5563] text-white border-b-2 border-[#374151] flex items-center gap-2.5">
+              <activeMeta.icon className="h-5 w-5 text-[#febd69]" />
               <h2 className="text-lg font-extrabold">{activeMeta.label}</h2>
             </div>
 
@@ -465,7 +465,7 @@ const ProfilePage = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-sm font-bold shadow-xs disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-sm font-bold shadow-xs disabled:opacity-60"
                   >
                     <Save className="h-4 w-4" />
                     {saving ? 'Saving...' : 'Save Profile Changes'}
@@ -487,7 +487,7 @@ const ProfilePage = () => {
                       </p>
                       <Link
                         to="/shop"
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#ffd814] hover:bg-[#f7ca00] text-[#131921] text-sm font-bold shadow-sm"
+                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm"
                       >
                         <Sparkles className="h-4 w-4" />
                         Start Shopping
@@ -503,7 +503,7 @@ const ProfilePage = () => {
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => e.key === 'Enter' && setSelectedOrder(order)}
-                          className="cursor-pointer rounded-2xl border border-amber-200/80 bg-gradient-to-br from-white to-amber-50/40 p-5 shadow-xs hover:border-gray-500 hover:shadow-md transition-all"
+                          className="cursor-pointer rounded-2xl border border-black bg-gradient-to-br from-white to-amber-50/40 p-5 shadow-xs hover:shadow-md transition-all"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-100">
                             <div>
@@ -550,7 +550,7 @@ const ProfilePage = () => {
                     <div className="pt-2 flex justify-end">
                       <Link
                         to="/shop"
-                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-sm font-bold shadow-xs"
+                        className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-sm font-bold shadow-xs"
                       >
                         <Sparkles className="h-4 w-4" />
                         Buy Again →
@@ -641,7 +641,7 @@ const ProfilePage = () => {
                     <div className="flex flex-wrap items-center gap-3">
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shadow-xs"
+                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-bold shadow-xs"
                       >
                         <Plus className="h-4 w-4" />
                         Save Address
@@ -731,7 +731,7 @@ const ProfilePage = () => {
                     </div>
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-xs font-bold shadow-xs"
                     >
                       <Plus className="h-4 w-4" />
                       Save Bank Account
@@ -788,7 +788,7 @@ const ProfilePage = () => {
                     />
                     <button
                       type="submit"
-                      className="px-6 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-sm font-bold shadow-xs"
+                      className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-sm font-bold shadow-xs"
                     >
                       Verify &amp; Save
                     </button>
@@ -878,7 +878,7 @@ const ProfilePage = () => {
                             }
                             className={`px-3 py-1 rounded-md text-xs font-bold shrink-0 ${
                               enabled
-                                ? 'bg-[#ffd814] text-[#131921]'
+                                ? 'bg-emerald-600 text-white'
                                 : 'bg-[#232f3e] text-white'
                             }`}
                           >
@@ -1016,7 +1016,7 @@ const ProfilePage = () => {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-sm font-bold"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-sm font-bold"
                 >
                   <Printer className="h-4 w-4" />
                   Print Bill
