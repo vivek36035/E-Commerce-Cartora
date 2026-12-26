@@ -79,7 +79,18 @@ const HomePage = () => {
   const [featured, setFeatured] = useState([]);
   const [latest, setLatest] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [festivalTheme, setFestivalTheme] = useState('none');
+  const [festivalTheme, setFestivalTheme] = useState(() => {
+    try {
+      const raw = localStorage.getItem('cartora_festival_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.theme) return parsed.theme;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -167,7 +178,8 @@ const HomePage = () => {
             className="pointer-events-none absolute -bottom-24 right-10 w-96 h-96 rounded-full"
             style={{ background: 'radial-gradient(circle, rgba(245,158,11,0.22) 0%, transparent 70%)' }}
           />
-          <div className="relative z-10 w-full h-full px-6 sm:px-10 py-6 sm:py-10 flex items-center justify-between gap-8">
+          {festivalTheme && (
+            <div className="relative z-10 w-full h-full px-6 sm:px-10 py-6 sm:py-10 flex items-center justify-between gap-8">
             <div className={`${festivalTheme !== 'none' ? 'max-w-sm lg:max-w-md' : 'max-w-xl'} text-white space-y-3 z-10`}>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#febd69] text-[#131921] text-xs font-bold uppercase tracking-wider">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -290,7 +302,8 @@ const HomePage = () => {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* 4-Column Category Cards cleanly below the full-screen hero */}

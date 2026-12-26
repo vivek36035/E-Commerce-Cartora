@@ -76,12 +76,26 @@ const AdminSettingsPage = () => {
     e.preventDefault();
     setSavingFestival(true);
     try {
-      await api.put('/settings', {
+      const payload = {
         festivalTheme,
         festivalTitle: festivalTitle.trim(),
         festivalCoupon: festivalCoupon.trim().toUpperCase(),
         festivalDiscountPercent: Math.min(90, Math.max(0, Number(festivalDiscountPercent) || 0)),
-      });
+      };
+      await api.put('/settings', payload);
+      try {
+        localStorage.setItem(
+          'cartora_festival_settings',
+          JSON.stringify({
+            theme: payload.festivalTheme,
+            title: payload.festivalTitle,
+            coupon: payload.festivalCoupon,
+            discountPercent: payload.festivalDiscountPercent,
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
       showToast('Festival animation & offer updated on Home Page!');
     } catch (err) {
       showToast(err.message, 'error');

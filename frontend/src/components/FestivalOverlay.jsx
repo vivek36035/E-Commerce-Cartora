@@ -58,16 +58,30 @@ const drawCrystalFlake = (ctx, x, y, size, rotation, alpha) => {
   ctx.restore();
 };
 
+const FESTIVAL_CACHE_KEY = 'cartora_festival_settings';
+
+const readCachedFestival = () => {
+  try {
+    const raw = localStorage.getItem(FESTIVAL_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
 const FestivalOverlay = ({ onThemeChange }) => {
   const canvasRef = useRef(null);
   const videoRef = useRef(null);
   const { showToast } = useToast();
-  const [config, setConfig] = useState({
-    theme: 'none',
-    title: '',
-    coupon: '',
-    discountPercent: 0,
-  });
+  const cached = readCachedFestival();
+  const [loaded, setLoaded] = useState(Boolean(cached));
+  const [config, setConfig] = useState(() => ({
+    theme: cached?.theme || 'none',
+    title: cached?.title || '',
+    coupon: cached?.coupon || '',
+    discountPercent: Number(cached?.discountPercent) || 0,
+  }));
   const [showDealBox, setShowDealBox] = useState(false);
 
   useEffect(() => {
@@ -75,24 +89,31 @@ const FestivalOverlay = ({ onThemeChange }) => {
       try {
         const { data } = await api.get('/settings');
         const s = data?.settings || {};
-        const nextTheme = s.festivalTheme || 'none';
-        setConfig({
-          theme: nextTheme,
+        const nextConfig = {
+          theme: s.festivalTheme || 'none',
           title: s.festivalTitle || '',
           coupon: s.festivalCoupon || '',
           discountPercent: Number(s.festivalDiscountPercent) || 0,
-        });
-        onThemeChange?.(nextTheme);
+        };
+        setConfig(nextConfig);
+        try {
+          localStorage.setItem(FESTIVAL_CACHE_KEY, JSON.stringify(nextConfig));
+        } catch {
+          // ignore storage quota errors
+        }
+        onThemeChange?.(nextConfig.theme);
       } catch {
-        onThemeChange?.('none');
+        onThemeChange?.(cached?.theme || 'none');
+      } finally {
+        setLoaded(true);
       }
     };
     loadSettings();
   }, [onThemeChange]);
 
   const activeTheme = config.theme;
-  const meta = FESTIVAL_META[activeTheme] || null;
-  const isSimple = activeTheme === 'none';
+  const meta = loaded ? FESTIVAL_META[activeTheme] || null : null;
+  const isSimple = loaded && activeTheme === 'none';
 
   // Keep Hot Deal box synced directly to video.currentTime (never drifts or opens early!)
   useEffect(() => {
@@ -129,7 +150,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
   }, [meta?.video, activeTheme]);
 
   useEffect(() => {
-    if (!canvasRef.current) return;
+    if (!loaded || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -560,6 +581,10 @@ const FestivalOverlay = ({ onThemeChange }) => {
     navigator.clipboard?.writeText(config.coupon);
     showToast(`Coupon "${config.coupon}" copied!`);
   };
+
+  if (!loaded) {
+    return null;
+  }
 
   if (!meta) {
     return (
