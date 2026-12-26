@@ -671,22 +671,22 @@ const FestivalOverlay = ({ onThemeChange }) => {
         </div>
       )}
 
-      {/* Compact badge for mobile screens */}
-      <div className="md:hidden absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5">
+      {/* Compact badge for mobile screens — anchored cleanly at bottom-right so it never covers hero text */}
+      <div className="md:hidden absolute bottom-3 right-3 z-20 flex flex-col items-end gap-1 max-w-[65%]">
         {config.discountPercent > 0 && (
-          <span className="animate-deal-zoom inline-block px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wide uppercase shadow">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black tracking-wide uppercase shadow">
             Up to {config.discountPercent}% OFF
           </span>
         )}
-        <span className="animate-deal-zoom inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0b1324]/80 border border-[#ffd814]/50 text-[10px] font-bold uppercase tracking-wide text-[#febd69]">
-          <Sparkles className="h-3 w-3" />
-          {config.title || meta.defaultTitle}
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#070b14]/88 border border-[#ffd814]/60 text-[10px] font-bold uppercase tracking-wide text-[#febd69] truncate max-w-full">
+          <Sparkles className="h-2.5 w-2.5 shrink-0" />
+          <span className="truncate">{config.title || meta.defaultTitle}</span>
         </span>
         {config.coupon && (
           <button
             type="button"
             onClick={handleCopyCoupon}
-            className="animate-coupon-glow inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ffd814] text-[#131921] text-[10px] font-extrabold tracking-wider uppercase"
+            className="animate-coupon-glow inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ffd814] text-[#131921] text-[10px] font-extrabold tracking-wider uppercase"
           >
             CODE: {config.coupon}
             <Copy className="h-2.5 w-2.5" />

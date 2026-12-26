@@ -164,9 +164,9 @@ const HomePage = () => {
 
   return (
     <div className="bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] pb-12 overflow-x-clip">
-      {/* Aura-inspired Animated Luxury Hero Banner — full laptop screen height below navbar */}
+      {/* Aura-inspired Animated Luxury Hero Banner — proportional on mobile, full viewport on laptop */}
       <section className="relative w-full">
-        <div className="relative w-full h-[calc(100vh-60px)] min-h-[460px] overflow-hidden aura-hero-bg">
+        <div className="relative w-full h-[300px] sm:h-[440px] lg:h-[calc(100vh-60px)] lg:min-h-[460px] overflow-hidden aura-hero-bg">
           {/* Realistic automatic seasonal festival backdrop + canvas animation */}
           <FestivalOverlay onThemeChange={setFestivalTheme} />
           {/* Subtle glowing accents (CSS radial gradients, zero scroll lag) */}
@@ -179,28 +179,28 @@ const HomePage = () => {
             style={{ background: 'radial-gradient(circle, rgba(245,158,11,0.22) 0%, transparent 70%)' }}
           />
           {festivalTheme && (
-            <div className="relative z-10 w-full h-full px-6 sm:px-10 py-6 sm:py-10 flex items-center justify-between gap-8">
-            <div className={`${festivalTheme !== 'none' ? 'max-w-sm lg:max-w-md' : 'max-w-xl'} text-white space-y-3 z-10`}>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#febd69] text-[#131921] text-xs font-bold uppercase tracking-wider">
-                <Sparkles className="h-3.5 w-3.5" />
-                {(HERO_COPY[festivalTheme] || HERO_COPY.none).badge}
-              </span>
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight drop-shadow">
-                {(HERO_COPY[festivalTheme] || HERO_COPY.none).heading}
-              </h1>
-              <p className="text-sm sm:text-base text-[#f1f5f9] drop-shadow">
-                {(HERO_COPY[festivalTheme] || HERO_COPY.none).subtitle}
-              </p>
-              <div className="pt-1 flex flex-wrap gap-3">
-                <Link
-                  to="/shop"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#0f1111] text-sm font-bold transition-colors"
-                >
-                  {(HERO_COPY[festivalTheme] || HERO_COPY.none).cta}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+            <div className="relative z-10 w-full h-full px-4 sm:px-10 py-5 sm:py-10 flex items-center justify-between gap-6">
+              <div className={`${festivalTheme !== 'none' ? 'max-w-[78%] sm:max-w-sm lg:max-w-md' : 'max-w-xl'} text-white space-y-2 sm:space-y-3 z-10`}>
+                <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded bg-[#febd69] text-[#131921] text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+                  <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                  <span className="truncate">{(HERO_COPY[festivalTheme] || HERO_COPY.none).badge}</span>
+                </span>
+                <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight drop-shadow">
+                  {(HERO_COPY[festivalTheme] || HERO_COPY.none).heading}
+                </h1>
+                <p className="text-xs sm:text-base text-[#f1f5f9] drop-shadow line-clamp-2 sm:line-clamp-none">
+                  {(HERO_COPY[festivalTheme] || HERO_COPY.none).subtitle}
+                </p>
+                <div className="pt-0.5 sm:pt-1 flex flex-wrap gap-2 sm:gap-3">
+                  <Link
+                    to="/shop"
+                    className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#0f1111] text-xs sm:text-sm font-bold transition-colors"
+                  >
+                    {(HERO_COPY[festivalTheme] || HERO_COPY.none).cta}
+                    <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  </Link>
+                </div>
               </div>
-            </div>
 
             {/* Center-Right 3s slowly-appearing / slowly-disappearing Hot Deals Product Spotlight */}
             {festivalTheme === 'none' && activeDeal && (
@@ -399,7 +399,7 @@ const HomePage = () => {
           {loading ? (
             <LoadingSpinner label="Loading featured deals..." />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 sm:gap-4">
               {featured.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}
@@ -424,7 +424,7 @@ const HomePage = () => {
           {loading ? (
             <LoadingSpinner label="Loading products..." />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 sm:gap-4">
               {latest.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}
