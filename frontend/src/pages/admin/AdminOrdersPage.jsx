@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ShoppingCart } from 'lucide-react';
+import { ShoppingCart, Eye } from 'lucide-react';
 import api from '../../api/axios';
 import AdminLayout from '../../components/AdminLayout';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import AdminOrderDetailModal from '../../components/AdminOrderDetailModal';
 import { useToast } from '../../context/ToastContext';
 import { formatDate, formatPrice, ORDER_STATUS_STYLES } from '../../utils/format';
 
@@ -14,6 +15,7 @@ const AdminOrdersPage = () => {
   const [statusFilter, setStatusFilter] = useState('All');
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -94,7 +96,11 @@ const AdminOrdersPage = () => {
               </thead>
               <tbody className="divide-y divide-[#f0ede6]">
                 {orders.map((order) => (
-                  <tr key={order._id} className="hover:bg-[#faf9f6]/60 transition-colors">
+                  <tr
+                    key={order._id}
+                    onClick={() => setSelectedOrder(order)}
+                    className="hover:bg-amber-50/50 transition-colors cursor-pointer"
+                  >
                     <td className="px-6 py-4 whitespace-nowrap">
                       <p className="font-bold text-[#111111]">{order.orderNumber}</p>
                       <p className="text-xs text-[#66635c]">{formatDate(order.createdAt)}</p>
@@ -116,8 +122,17 @@ const AdminOrdersPage = () => {
                     <td className="px-4 py-4 font-bold text-[#111111] whitespace-nowrap">
                       {formatPrice(order.totalAmount)}
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                      <select
+                    <td className="px-6 py-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrder(order)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#e7e4dc] bg-white hover:border-[#111111] text-xs font-semibold text-[#111111]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </button>
+                        <select
                         value={order.status}
                         disabled={updatingId === order._id}
                         onChange={(e) => handleStatusChange(order._id, e.target.value)}
@@ -131,6 +146,7 @@ const AdminOrdersPage = () => {
                           </option>
                         ))}
                       </select>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -139,6 +155,11 @@ const AdminOrdersPage = () => {
           </div>
         )}
       </div>
+
+      <AdminOrderDetailModal
+        order={selectedOrder}
+        onClose={() => setSelectedOrder(null)}
+      />
     </AdminLayout>
   );
 };

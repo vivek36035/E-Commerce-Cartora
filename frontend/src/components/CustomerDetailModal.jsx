@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { X, Mail, Phone, MapPin, Calendar, Package, IndianRupee } from 'lucide-react';
+import { X, Mail, Phone, MapPin, Calendar, Package, IndianRupee, Ban, ShieldCheck } from 'lucide-react';
 import api from '../api/axios';
+import { useToast } from '../context/ToastContext';
 import LoadingSpinner from './LoadingSpinner';
+import AdminOrderDetailModal from './AdminOrderDetailModal';
 import {
   formatDate,
   formatDateTime,
@@ -10,10 +12,14 @@ import {
   ORDER_STATUS_STYLES,
 } from '../utils/format';
 
-const CustomerDetailModal = ({ customerId, onClose }) => {
+const CustomerDetailModal = ({ customerId, onClose, onUpdated }) => {
+  const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
+  const [blocking, setBlocking] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   useEffect(() => {
     if (!customerId) return;
@@ -39,7 +45,7 @@ const CustomerDetailModal = ({ customerId, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/55" onClick={onClose} />
       <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-[#e7e4dc]">
         <div className="sticky top-0 bg-white px-6 py-4 border-b border-[#e7e4dc] flex items-center justify-between z-10">
           <h2 className="text-xl font-serif text-[#111111]">Customer Profile</h2>
@@ -61,17 +67,26 @@ const CustomerDetailModal = ({ customerId, onClose }) => {
             </div>
           ) : customer ? (
             <div className="space-y-6">
-              {/* Identity */}
-              <div className="flex items-center gap-4">
-                <div className="h-14 w-14 rounded-2xl bg-[#111111] text-white text-lg font-bold flex items-center justify-center shrink-0">
-                  {getInitials(customer.name)}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-xl font-bold text-[#111111] truncate">{customer.name}</h3>
-                  <p className="text-sm text-[#66635c] flex items-center gap-1.5 mt-0.5">
-                    <Mail className="h-3.5 w-3.5" />
-                    {customer.email}
-                  </p>
+              {/* Identity + Block Status */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="h-14 w-14 rounded-2xl bg-[#111111] text-white text-lg font-bold flex items-center justify-center shrink-0">
+                    {getInitials(customer.name)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-xl font-bold text-[#111111] truncate">{customer.name}</h3>
+                      {customer.isBlocked && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[11px] font-bold">
+                          Blocked
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-[#66635c] flex items-center gap-1.5 mt-0.5">
+                      <Mail className="h-3.5 w-3.5" />
+                      {customer.email}
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -150,7 +165,11 @@ const CustomerDetailModal = ({ customerId, onClose }) => {
                     {orders.map((order) => (
                       <div
                         key={order._id}
-                        className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-[#e7e4dc] bg-white"
+                        onClick={() => setSelectedOrder(order)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === 'Enter' && setSelectedOrder(order)}
+                        className="cursor-pointer flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-[#e7e4dc] bg-white hover:border-[#232f3e] hover:bg-amber-50/40 transition-all"
                       >
                         <div>
                           <p className="text-sm font-bold text-[#111111]">{order.orderNumber}</p>
@@ -175,10 +194,110 @@ const CustomerDetailModal = ({ customerId, onClose }) => {
                   </div>
                 )}
               </div>
+
+              {/* Block / Unblock Account Control (bottom) */}
+              <div
+                className={`rounded-2xl border p-4 space-y-3 ${
+                  customer.isBlocked
+                    ? 'bg-rose-50 border-rose-300'
+                    : 'bg-amber-50/60 border-gray-500'
+                }`}
+              >
+                {customer.isBlocked ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
+                        <Ban className="h-4 w-4" />
+                        Account is currently blocked
+                      </p>
+                      {customer.blockedReason && (
+                        <p className="text-xs text-rose-800 mt-0.5">
+                          Reason: {customer.blockedReason}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={blocking}
+                      onClick={async () => {
+                        setBlocking(true);
+                        try {
+                          const res = await api.patch(`/admin/customers/${customer._id}/block`, {
+                            isBlocked: false,
+                          });
+                          setData((prev) => ({
+                            ...prev,
+                            customer: { ...prev.customer, isBlocked: false, blockedReason: '' },
+                          }));
+                          onUpdated?.();
+                          showToast(res.data.message);
+                        } catch (err) {
+                          showToast(err.message, 'error');
+                        } finally {
+                          setBlocking(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-60"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                      {blocking ? 'Unblocking...' : 'Unblock Account'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
+                    <input
+                      type="text"
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      placeholder="Reason (optional, e.g. Fraudulent orders)"
+                      className="flex-1 px-3 py-2 text-xs bg-white border border-gray-500 rounded-lg focus:outline-none focus:border-rose-600"
+                    />
+                    <button
+                      type="button"
+                      disabled={blocking}
+                      onClick={async () => {
+                        if (!window.confirm(`Block ${customer.name}'s account?`)) return;
+                        setBlocking(true);
+                        try {
+                          const res = await api.patch(`/admin/customers/${customer._id}/block`, {
+                            isBlocked: true,
+                            reason: reason.trim() || 'Suspicious or fraudulent activity',
+                          });
+                          setData((prev) => ({
+                            ...prev,
+                            customer: {
+                              ...prev.customer,
+                              isBlocked: true,
+                              blockedReason: res.data.customer.blockedReason,
+                            },
+                          }));
+                          setReason('');
+                          onUpdated?.();
+                          showToast(res.data.message);
+                        } catch (err) {
+                          showToast(err.message, 'error');
+                        } finally {
+                          setBlocking(false);
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-60 shrink-0"
+                    >
+                      <Ban className="h-4 w-4" />
+                      {blocking ? 'Blocking...' : 'Block Account'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : null}
         </div>
       </div>
+
+      <AdminOrderDetailModal
+        order={selectedOrder}
+        customerFallback={customer}
+        onClose={() => setSelectedOrder(null)}
+      />
     </div>
   );
 };

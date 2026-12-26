@@ -247,7 +247,7 @@ const AdminDashboardPage = () => {
       {/* Revenue History & Visualization Chart Modal */}
       {revModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
           onClick={() => setRevModalOpen(false)}
         >
           <div

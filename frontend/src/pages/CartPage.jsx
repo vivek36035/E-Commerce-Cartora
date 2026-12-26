@@ -13,8 +13,6 @@ import {
 import { useCart } from '../context/CartContext';
 import { formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
-const FREE_SHIPPING_THRESHOLD = 1999;
-
 const CartPage = () => {
   const {
     items,
@@ -23,11 +21,15 @@ const CartPage = () => {
     clearCart,
     subtotal,
     shippingFee,
+    freeShippingThreshold = 1999,
     totalAmount,
   } = useCart();
 
-  const progress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const progress =
+    freeShippingThreshold <= 0
+      ? 100
+      : Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
+  const remaining = Math.max(0, freeShippingThreshold - subtotal);
 
   if (items.length === 0) {
     return (
@@ -183,7 +185,7 @@ const CartPage = () => {
 
           {/* Order Summary — matching true dark yellow Cartora theme */}
           <div className="lg:col-span-4 bg-amber-50/50 rounded-lg border border-gray-500 shadow-xs overflow-hidden sticky top-28">
-            <div className="bg-[#eab308] text-[#131921] px-5 py-3 border-b-2 border-[#131921]">
+            <div className="bg-[#eab308] text-[#131921] px-5 py-3">
               <h2 className="text-base font-extrabold">Order Summary</h2>
             </div>
             <div className="p-5 space-y-3 text-sm">

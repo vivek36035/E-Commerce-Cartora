@@ -12,7 +12,10 @@ import {
   X,
   ChevronDown,
   ShieldCheck,
+  Bell,
 } from 'lucide-react';
+import api from '../api/axios';
+import { formatDate, formatPrice, ORDER_STATUS_STYLES } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -27,7 +30,11 @@ const Navbar = () => {
   const [searchCategory, setSearchCategory] = useState('All');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [orderNotifs, setOrderNotifs] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
   const menuRef = useRef(null);
+  const notifRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -35,10 +42,34 @@ const Navbar = () => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setMenuOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || isAdmin) {
+      setOrderNotifs([]);
+      setAnnouncements([]);
+      return;
+    }
+    const loadNotifs = async () => {
+      try {
+        const [ordersRes, annRes] = await Promise.all([
+          api.get('/orders/mine'),
+          api.get('/announcements'),
+        ]);
+        setOrderNotifs((ordersRes.data.orders || []).slice(0, 5));
+        setAnnouncements((annRes.data.announcements || []).slice(0, 4));
+      } catch {
+        // silent fail
+      }
+    };
+    loadNotifs();
+  }, [isAuthenticated, isAdmin]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -201,6 +232,101 @@ const Navbar = () => {
               <span className="text-xs sm:text-sm font-bold text-white">&amp; Orders</span>
             </Link>
 
+            {/* Customer Notification Bell (Order & Account Updates) */}
+            {isAuthenticated && !isAdmin && (
+              <div className="relative" ref={notifRef}>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((o) => !o)}
+                  className="relative p-2 rounded border border-transparent hover:border-white text-white cursor-pointer"
+                  aria-label="Notifications"
+                >
+                  <Bell className="h-5 w-5" />
+                  {(orderNotifs.length + announcements.length) > 0 && (
+                    <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#f08804] text-[#131921] text-[10px] font-extrabold flex items-center justify-center">
+                      {orderNotifs.length + announcements.length}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div className="absolute right-0 mt-1.5 w-80 rounded-lg bg-white text-[#0f1111] border border-gray-500 shadow-2xl overflow-hidden z-50">
+                    <div className="px-4 py-3 bg-[#ffd814] text-[#131921] flex items-center justify-between">
+                      <span className="text-xs font-extrabold flex items-center gap-1.5">
+                        <Bell className="h-4 w-4" />
+                        Order &amp; Account Updates
+                      </span>
+                      <Link
+                        to="/notifications"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[11px] font-bold hover:underline"
+                      >
+                        View All
+                      </Link>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-[#eee]">
+                      {announcements.map((a) => (
+                        <div key={a._id} className="px-4 py-3 bg-amber-50/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[9px] font-bold uppercase tracking-wider">
+                              Announcement
+                            </span>
+                            <span className="text-[10px] text-[#8e8a80]">
+                              {formatDate(a.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-[#131921] mt-1">{a.title}</p>
+                          <p className="text-[11px] text-[#565959] mt-0.5">{a.message}</p>
+                        </div>
+                      ))}
+
+                      {orderNotifs.length === 0 && announcements.length === 0 ? (
+                        <p className="p-4 text-xs text-center text-[#565959]">
+                          No order updates yet. Welcome to Cartora!
+                        </p>
+                      ) : (
+                        orderNotifs.map((o) => (
+                          <Link
+                            key={o._id}
+                            to="/profile?tab=orders"
+                            onClick={() => setNotifOpen(false)}
+                            className="block px-4 py-3 hover:bg-amber-50/70 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-[#131921]">
+                                Order #{o.orderNumber || o._id.slice(-6).toUpperCase()}
+                              </p>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  ORDER_STATUS_STYLES[o.status] || 'bg-gray-100 text-gray-800'
+                                }`}
+                              >
+                                {o.status}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#565959] mt-1">
+                              {o.status === 'Shipped'
+                                ? 'Your order has been shipped and is on the way!'
+                                : o.status === 'Delivered'
+                                ? 'Delivered! You can now rate & review this item.'
+                                : o.status === 'Processing'
+                                ? 'Your order is being packed and prepared.'
+                                : o.status === 'Cancelled'
+                                ? 'This order has been cancelled.'
+                                : 'Order placed successfully!'}
+                            </p>
+                            <p className="text-[10px] text-[#8e8a80] mt-0.5">
+                              {formatPrice(o.totalAmount)} · {formatDate(o.updatedAt || o.createdAt)}
+                            </p>
+                          </Link>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Cart */}
             <button
               type="button"
@@ -234,38 +360,6 @@ const Navbar = () => {
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* Secondary Sub-Nav Bar */}
-      <div className="bg-[#232f3e] text-xs font-medium">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-9 flex items-center gap-4 overflow-x-auto whitespace-nowrap">
-          <Link to="/shop" className="px-2 py-1 rounded border border-transparent hover:border-white font-bold">
-            All
-          </Link>
-          <Link to="/shop?category=Electronics" className="px-2 py-1 rounded border border-transparent hover:border-white">
-            Electronics
-          </Link>
-          <Link to="/shop?category=Audio" className="px-2 py-1 rounded border border-transparent hover:border-white">
-            Audio
-          </Link>
-          <Link to="/shop?category=Apparel" className="px-2 py-1 rounded border border-transparent hover:border-white">
-            Apparel
-          </Link>
-          <Link to="/shop?category=Home+%26+Living" className="px-2 py-1 rounded border border-transparent hover:border-white">
-            Home &amp; Living
-          </Link>
-          <Link to="/shop?sort=price-asc" className="px-2 py-1 rounded border border-transparent hover:border-white">
-            Today&apos;s Deals
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="ml-auto px-2.5 py-0.5 rounded bg-[#febd69]/15 text-[#febd69] border border-[#febd69]/40 hover:bg-[#febd69]/25 font-semibold"
-            >
-              Admin Console
-            </Link>
-          )}
         </div>
       </div>
 

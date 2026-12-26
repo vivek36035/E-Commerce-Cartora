@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
+import api from '../api/axios';
 
 const CartContext = createContext(null);
 
@@ -16,6 +17,24 @@ export const CartProvider = ({ children }) => {
     }
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(1999);
+  const [baseShippingFee, setBaseShippingFee] = useState(99);
+
+  // Fetch live delivery rules from Admin Settings
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const { data } = await api.get('/settings');
+        if (data?.settings) {
+          setFreeShippingThreshold(Number(data.settings.freeShippingThreshold ?? 1999));
+          setBaseShippingFee(Number(data.settings.shippingFee ?? 99));
+        }
+      } catch {
+        // fallback to defaults
+      }
+    };
+    loadSettings();
+  }, []);
 
   // Switch cart whenever logged-in user changes (and clear stale shared key)
   useEffect(() => {
@@ -95,8 +114,8 @@ export const CartProvider = ({ children }) => {
 
   const shippingFee = useMemo(() => {
     if (items.length === 0) return 0;
-    return subtotal >= 1999 ? 0 : 99;
-  }, [items.length, subtotal]);
+    return subtotal >= freeShippingThreshold ? 0 : baseShippingFee;
+  }, [items.length, subtotal, freeShippingThreshold, baseShippingFee]);
 
   const totalAmount = subtotal + shippingFee;
 
@@ -107,6 +126,7 @@ export const CartProvider = ({ children }) => {
         itemCount,
         subtotal,
         shippingFee,
+        freeShippingThreshold,
         totalAmount,
         drawerOpen,
         setDrawerOpen,

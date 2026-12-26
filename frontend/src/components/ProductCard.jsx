@@ -1,12 +1,15 @@
 import { Link } from 'react-router-dom';
-import { Star, ShoppingCart } from 'lucide-react';
+import { Star, ShoppingCart, Heart } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import { formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
 const ProductCard = ({ product }) => {
-  const { addToCart, setDrawerOpen } = useCart();
+  const { addToCart, setDrawerOpen, freeShippingThreshold = 1999 } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
+  const liked = isWishlisted(product._id);
 
   const hasDiscount = product.compareAtPrice && product.compareAtPrice > product.price;
   const discountPct = hasDiscount
@@ -32,17 +35,19 @@ const ProductCard = ({ product }) => {
   return (
     <Link
       to={`/products/${product._id}`}
-      className="group flex flex-col bg-white border border-[#e7e7e7] rounded-sm overflow-hidden hover:shadow-md transition-shadow"
+      className="aura-card-hover group h-full flex flex-col bg-white border border-[#93c5fd] shadow-sm rounded-xl overflow-hidden"
     >
-      <div className="relative aspect-square bg-[#f7f7f7] p-4 flex items-center justify-center overflow-hidden">
+      <div className="relative aspect-square w-full bg-[#f7f7f7] overflow-hidden">
         <img
           src={resolveImageUrl(product.image)}
           alt={product.name}
+          loading="lazy"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.onerror = null;
             e.currentTarget.src = getFallbackImage(product.category);
           }}
-          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
         />
 
         {hasDiscount && (
@@ -50,8 +55,24 @@ const ProductCard = ({ product }) => {
             {discountPct}% off
           </span>
         )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleWishlist(product);
+          }}
+          aria-label={liked ? 'Remove from favourites' : 'Add to favourites'}
+          className="absolute top-2.5 right-2.5 h-8 w-8 rounded-full bg-white/95 border border-[#e5e7eb] shadow-sm flex items-center justify-center hover:scale-110 transition-transform"
+        >
+          <Heart
+            className={`h-4 w-4 ${
+              liked ? 'fill-rose-500 text-rose-500' : 'text-[#565959]'
+            }`}
+          />
+        </button>
         {outOfStock && (
-          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-xs bg-[#565959] text-white text-[11px] font-bold">
+          <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-xs bg-[#565959] text-white text-[11px] font-bold">
             Out of stock
           </span>
         )}
@@ -84,19 +105,43 @@ const ProductCard = ({ product }) => {
           </span>
         </div>
 
-        <div className="flex items-baseline gap-2 mb-1">
+        <div className="flex flex-wrap items-baseline gap-1.5 mb-1">
           <span className="text-lg font-bold text-[#0f1111]">
             {formatPrice(product.price)}
           </span>
           {hasDiscount && (
-            <span className="text-xs text-[#565959] line-through">
-              {formatPrice(product.compareAtPrice)}
-            </span>
+            <>
+              <span className="text-xs text-[#565959] line-through">
+                {formatPrice(product.compareAtPrice)}
+              </span>
+              <span className="text-xs font-bold text-[#cc0c39]">
+                ({discountPct}% off)
+              </span>
+            </>
           )}
         </div>
 
+        <p className="text-[11px] font-bold mb-1">
+          {outOfStock ? (
+            <span className="text-rose-700">Out of Stock</span>
+          ) : product.stock <= 5 ? (
+            <span className="text-rose-600">Only {product.stock} left</span>
+          ) : product.stock < 10 ? (
+            <span className="text-amber-700">Only a few left</span>
+          ) : (
+            <span className="text-emerald-700">In Stock</span>
+          )}
+        </p>
+
         <p className="text-[11px] text-[#565959] mb-2">
-          <span className="font-bold text-[#007185]">FREE delivery</span> on orders over ₹1,999
+          {freeShippingThreshold <= 0 ? (
+            <span className="font-bold text-[#007185]">FREE delivery</span>
+          ) : (
+            <>
+              <span className="font-bold text-[#007185]">FREE delivery</span> on orders over{' '}
+              {formatPrice(freeShippingThreshold)}
+            </>
+          )}
         </p>
 
         {product.sizes?.length > 0 && (

@@ -80,6 +80,16 @@ const authenticateCredentials = async (email, password, requireAdmin = false) =>
     throw err;
   }
 
+  if (user.isBlocked) {
+    const err = new Error(
+      user.blockedReason
+        ? `Your account has been blocked: ${user.blockedReason}`
+        : 'Your account has been blocked by the administrator. Please contact support.'
+    );
+    err.statusCode = 403;
+    throw err;
+  }
+
   user.lastLoginAt = new Date();
   await user.save({ validateBeforeSave: false });
 

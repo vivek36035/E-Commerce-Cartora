@@ -153,7 +153,7 @@ const CameraModal = ({ isOpen, mode = 'photo', onClose, onCapture }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
       onClick={() => {
         stopStream();
         onClose();

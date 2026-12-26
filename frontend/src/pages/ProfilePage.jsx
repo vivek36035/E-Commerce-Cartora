@@ -17,9 +17,13 @@ import {
   RotateCcw,
   Printer,
   X,
+  Heart,
+  ShoppingCart,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import {
@@ -34,6 +38,7 @@ import {
 const TABS = [
   { id: 'profile', label: 'Edit Profile', icon: User },
   { id: 'orders', label: 'Returns & Orders', icon: Package },
+  { id: 'favourites', label: 'Favourites', icon: Heart },
   { id: 'addresses', label: 'Saved Addresses', icon: MapPin },
   { id: 'bank', label: 'Bank Details', icon: Landmark },
   { id: 'upi', label: 'UPI IDs', icon: Smartphone },
@@ -51,6 +56,8 @@ const readLocal = (key, fallback) => {
 
 const ProfilePage = () => {
   const { user, updateProfile, isAdmin } = useAuth();
+  const { addToCart, setDrawerOpen } = useCart();
+  const { wishlist, removeFromWishlist } = useWishlist();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') || 'profile';
@@ -312,7 +319,7 @@ const ProfilePage = () => {
   const activeMeta = TABS.find((t) => t.id === activeTab) || TABS[0];
 
   return (
-    <div className="min-h-[82vh] bg-[#e3e6e6] py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-[82vh] bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header Banner — matching Cartora navbar navy/slate/gold */}
         <div className="rounded-lg bg-[#131921] text-white p-6 shadow-sm border-b-4 border-[#f08804]">
@@ -365,7 +372,7 @@ const ProfilePage = () => {
         {/* Layout: Sidebar + Active Section */}
         <div className="grid lg:grid-cols-12 gap-5 items-start">
           {/* Clean Sidebar Navigation */}
-          <aside className="lg:col-span-3 bg-white rounded-lg border-4 border-[#4b5563] p-2.5 shadow-xs">
+          <aside className="lg:col-span-3 bg-white rounded-xl p-2.5 shadow-md">
             <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
               {TABS.map((t) => {
                 const active = activeTab === t.id;
@@ -390,10 +397,10 @@ const ProfilePage = () => {
           </aside>
 
           {/* Main Active Content Panel */}
-          <section className="lg:col-span-9 bg-amber-50/50 rounded-lg border-4 border-[#4b5563] shadow-xs overflow-hidden">
-            {/* Panel Header — mid-dark grey */}
-            <div className="px-6 py-4 bg-[#4b5563] text-white border-b-2 border-[#374151] flex items-center gap-2.5">
-              <activeMeta.icon className="h-5 w-5 text-[#febd69]" />
+          <section className="lg:col-span-9 bg-amber-50/50 rounded-xl shadow-md overflow-hidden">
+            {/* Panel Header — Cartora yellow */}
+            <div className="px-6 py-4 bg-[#ffd814] text-[#1F2937] flex items-center gap-2.5">
+              <activeMeta.icon className="h-5 w-5 text-[#1F2937]" />
               <h2 className="text-lg font-extrabold">{activeMeta.label}</h2>
             </div>
 
@@ -605,7 +612,63 @@ const ProfilePage = () => {
                 </div>
               )}
 
-              {/* 3. SAVED ADDRESSES + CURRENT LOCATION */}
+              {/* 3. FAVOURITES / WISHLIST — water-blue background, image only */}
+              {activeTab === 'favourites' && (
+                <div className="-m-6 p-6 bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] min-h-[260px]">
+                  {wishlist.length === 0 ? (
+                    <div className="text-center py-12">
+                      <Heart className="h-10 w-10 text-rose-500 mx-auto mb-3" />
+                      <h3 className="text-base font-bold text-[#131921]">No favourites yet</h3>
+                      <p className="text-xs text-[#374151] mt-1 mb-5">
+                        Tap the heart icon on any product to save it here.
+                      </p>
+                      <Link
+                        to="/shop"
+                        className="inline-flex px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                      >
+                        Explore Products
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                      {wishlist.map((item) => (
+                        <div
+                          key={item._id}
+                          className="relative aspect-square rounded-2xl overflow-hidden shadow-md group"
+                        >
+                          <Link
+                            to={`/products/${item._id}`}
+                            className="block w-full h-full"
+                            title={item.name}
+                          >
+                            <img
+                              src={resolveImageUrl(item.image)}
+                              alt={item.name}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = getFallbackImage(item.category);
+                              }}
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                            />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => removeFromWishlist(item._id)}
+                            aria-label="Remove from favourites"
+                            className="absolute top-2.5 right-2.5 h-8 w-8 rounded-full bg-white/95 shadow-sm flex items-center justify-center hover:scale-110 transition-transform"
+                          >
+                            <Heart className="h-4 w-4 fill-rose-500 text-rose-500" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 4. SAVED ADDRESSES + CURRENT LOCATION */}
               {activeTab === 'addresses' && (
                 <div className="space-y-6">
                   <form
@@ -943,7 +1006,7 @@ const ProfilePage = () => {
       {/* Clickable Order Details & Printable Bill Modal */}
       {selectedOrder && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
           onClick={() => setSelectedOrder(null)}
         >
           <div

@@ -12,6 +12,8 @@ import categoryRoutes from './routes/categoryRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
+import announcementRoutes from './routes/announcementRoutes.js';
+import settingRoutes from './routes/settingRoutes.js';
 
 dotenv.config();
 connectDB();
@@ -58,6 +60,8 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/admin', customerRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/announcements', announcementRoutes);
+app.use('/api/settings', settingRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

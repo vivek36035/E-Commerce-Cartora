@@ -18,6 +18,15 @@ export const protect = async (req, res, next) => {
       throw new Error('Not authorized — user no longer exists');
     }
 
+    if (user.isBlocked) {
+      res.status(403);
+      throw new Error(
+        user.blockedReason
+          ? `Your account has been blocked: ${user.blockedReason}`
+          : 'Your account has been blocked by the administrator. Please contact support.'
+      );
+    }
+
     req.user = user;
     next();
   } catch (error) {

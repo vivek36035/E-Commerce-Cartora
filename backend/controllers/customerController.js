@@ -178,3 +178,36 @@ export const getCustomerById = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Block or unblock a customer account (Admin only)
+// @route   PATCH /api/admin/customers/:id/block
+// @access  Private/Admin
+export const toggleBlockCustomer = async (req, res, next) => {
+  try {
+    const customer = await User.findById(req.params.id).select('-password');
+    if (!customer || customer.role !== 'user') {
+      res.status(404);
+      throw new Error('Customer not found');
+    }
+
+    const nextBlocked =
+      req.body.isBlocked !== undefined ? Boolean(req.body.isBlocked) : !customer.isBlocked;
+
+    customer.isBlocked = nextBlocked;
+    customer.blockedReason = nextBlocked
+      ? String(req.body.reason || 'Suspicious or fraudulent activity').trim()
+      : '';
+
+    await customer.save({ validateBeforeSave: false });
+
+    res.json({
+      success: true,
+      message: nextBlocked
+        ? `${customer.name} has been blocked.`
+        : `${customer.name} has been unblocked.`,
+      customer,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

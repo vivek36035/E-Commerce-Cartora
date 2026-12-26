@@ -21,13 +21,13 @@ const CartDrawer = () => {
     <div className="fixed inset-0 z-50 flex justify-end">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-black/45"
         onClick={() => setDrawerOpen(false)}
       />
 
       {/* Drawer */}
       <aside className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
-        <div className="px-6 py-4 bg-[#ffd814] text-[#131921] border-b-2 border-[#131921] flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#ffd814] text-[#131921] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-[#131921]" />
             <h2 className="text-base font-extrabold text-[#131921]">Your Bag</h2>

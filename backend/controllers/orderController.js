@@ -1,5 +1,7 @@
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
+import Setting from '../models/Setting.js';
+import Coupon from '../models/Coupon.js';
 
 const generateOrderNumber = () => {
   const stamp = Date.now().toString(36).toUpperCase();
@@ -12,7 +14,7 @@ const generateOrderNumber = () => {
 // @access  Private
 export const createOrder = async (req, res, next) => {
   try {
-    const { items, shippingAddress, paymentMethod = 'COD' } = req.body;
+    const { items, shippingAddress, paymentMethod = 'COD', couponCode = '' } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       res.status(400);
@@ -67,8 +69,24 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-    const shippingFee = subtotal >= 1999 ? 0 : 99;
-    const totalAmount = subtotal + shippingFee;
+    const storeSettings = await Setting.findOne({ key: 'store' });
+    const freeThreshold = storeSettings?.freeShippingThreshold ?? 1999;
+    const baseShippingFee = storeSettings?.shippingFee ?? 99;
+    const shippingFee = subtotal >= freeThreshold ? 0 : baseShippingFee;
+
+    let discountAmount = 0;
+    const normalizedCode = String(couponCode || '').trim().toUpperCase();
+    if (normalizedCode) {
+      const coupon = await Coupon.findOne({ code: normalizedCode, isActive: true });
+      if (coupon && subtotal >= coupon.minOrderAmount) {
+        discountAmount =
+          coupon.discountType === 'percent'
+            ? Math.min(subtotal, Math.round((subtotal * coupon.discountValue) / 100))
+            : Math.min(subtotal, Math.round(coupon.discountValue));
+      }
+    }
+
+    const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
 
     const order = await Order.create({
       orderNumber: generateOrderNumber(),

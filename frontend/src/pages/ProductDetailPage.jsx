@@ -13,10 +13,12 @@ import {
   ThumbsUp,
   Trash2,
   X,
+  Heart,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import CameraModal from '../components/CameraModal';
@@ -26,7 +28,8 @@ const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, isAdmin } = useAuth();
-  const { addToCart, setDrawerOpen } = useCart();
+  const { addToCart, setDrawerOpen, freeShippingThreshold = 1999 } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
 
   const [product, setProduct] = useState(null);
@@ -169,18 +172,18 @@ const ProductDetailPage = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <Link
         to="/shop"
-        className="inline-flex items-center gap-2 text-sm font-medium text-[#66635c] hover:text-[#111111] mb-8 transition-colors"
+        className="inline-flex items-center gap-2 text-sm font-medium text-[#66635c] hover:text-[#111111] mb-5 transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to Catalog
       </Link>
 
-      <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
         {/* Flipkart-style Multi-Image Gallery */}
-        <div className="lg:col-span-6 space-y-3">
+        <div className="lg:col-span-5 space-y-3">
           {(() => {
             const gallery =
               Array.isArray(product.images) && product.images.length > 0
@@ -191,7 +194,21 @@ const ProductDetailPage = () => {
             const shown = activeImage || gallery[0] || product.image;
             return (
               <>
-                <div className="aspect-square rounded-3xl overflow-hidden bg-white border border-[#e7e4dc] shadow-sm">
+                <div className="relative w-full h-[320px] sm:h-[400px] lg:h-[440px] rounded-2xl overflow-hidden bg-white border border-[#e7e4dc] shadow-sm flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => toggleWishlist(product)}
+                    aria-label={isWishlisted(product._id) ? 'Remove from favourites' : 'Add to favourites'}
+                    className="absolute top-3 right-3 z-10 h-10 w-10 rounded-full bg-white border border-[#e5e7eb] shadow-md flex items-center justify-center hover:scale-110 transition-transform"
+                  >
+                    <Heart
+                      className={`h-5 w-5 ${
+                        isWishlisted(product._id)
+                          ? 'fill-rose-500 text-rose-500'
+                          : 'text-[#565959]'
+                      }`}
+                    />
+                  </button>
                   <img
                     src={resolveImageUrl(shown)}
                     alt={product.name}
@@ -199,7 +216,7 @@ const ProductDetailPage = () => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = getFallbackImage(product.category);
                     }}
-                    className="w-full h-full object-contain p-4 bg-white"
+                    className="w-full h-full object-cover object-center"
                   />
                 </div>
                 {gallery.length > 1 && (
@@ -222,7 +239,7 @@ const ProductDetailPage = () => {
                             e.currentTarget.onerror = null;
                             e.currentTarget.src = getFallbackImage(product.category);
                           }}
-                          className="w-full h-full object-contain p-1"
+                          className="w-full h-full object-cover object-center"
                         />
                       </button>
                     ))}
@@ -234,7 +251,7 @@ const ProductDetailPage = () => {
         </div>
 
         {/* Info */}
-        <div className="lg:col-span-6 space-y-6">
+        <div className="lg:col-span-7 space-y-5">
           <div>
             <div className="flex items-center gap-3 mb-2">
               <span className="px-3 py-1 rounded-full bg-[#f2f0ea] text-[#111111] text-xs font-semibold uppercase tracking-wider">
@@ -289,7 +306,7 @@ const ProductDetailPage = () => {
           {/* Size Selector (one product image, selectable sizes) */}
           {product.sizes?.length > 0 && (
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#565959]">
                   Select Variant
                 </span>
@@ -322,15 +339,17 @@ const ProductDetailPage = () => {
           )}
 
           {/* Stock Status */}
-          <div className="flex items-center gap-2 text-sm font-medium">
+          <div className="flex items-center gap-2 text-sm font-bold">
             {outOfStock ? (
-              <span className="text-rose-700">Currently out of stock</span>
+              <span className="text-rose-700">Out of Stock</span>
+            ) : product.stock <= 5 ? (
+              <span className="text-rose-600">Only {product.stock} left</span>
+            ) : product.stock < 10 ? (
+              <span className="text-amber-700">Only a few left</span>
             ) : (
               <>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                <span className="text-emerald-800">
-                  In stock ({product.stock} available)
-                </span>
+                <span className="text-emerald-700">In Stock</span>
               </>
             )}
           </div>
@@ -387,7 +406,11 @@ const ProductDetailPage = () => {
               <Truck className="h-5 w-5 text-[#b45309] shrink-0" />
               <div>
                 <p className="text-xs font-semibold text-[#111111]">Free Express Delivery</p>
-                <p className="text-[11px] text-[#66635c]">On orders over ₹1,999</p>
+                <p className="text-[11px] text-[#66635c]">
+                  {freeShippingThreshold <= 0
+                    ? 'Free on all orders'
+                    : `On orders over ${formatPrice(freeShippingThreshold)}`}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-[#e7e4dc]">
@@ -400,6 +423,124 @@ const ProductDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Quick Jump Tabs: Product Details | Customer Reviews */}
+      <div className="mt-12 flex items-center gap-2 border-b-2 border-[#e7e4dc]">
+        <a
+          href="#product-details"
+          className="px-5 py-2.5 text-sm font-extrabold text-[#131921] bg-[#ffd814] rounded-t-lg"
+        >
+          Product Details
+        </a>
+        <a
+          href="#reviews"
+          className="px-5 py-2.5 text-sm font-bold text-[#565959] hover:text-[#131921] hover:bg-[#f2f0ea] rounded-t-lg transition-colors"
+        >
+          Customer Reviews ({actualReviewCount})
+        </a>
+      </div>
+
+      {/* Amazon-style Product Details Specifications Section */}
+      <section id="product-details" className="pt-8 space-y-5">
+        <h2 className="text-2xl font-extrabold text-[#131921]">Product Details</h2>
+        <div className="bg-white border border-[#ddd] rounded-2xl overflow-hidden shadow-xs">
+          <table className="w-full text-sm text-left">
+            <tbody className="divide-y divide-[#eee]">
+              <tr className="bg-amber-50/40">
+                <th className="w-44 sm:w-56 px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Brand
+                </th>
+                <td className="px-5 py-3.5 font-semibold text-[#131921]">
+                  {product.brand || 'Cartora'}
+                </td>
+              </tr>
+              <tr>
+                <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Category
+                </th>
+                <td className="px-5 py-3.5 font-semibold text-[#131921]">
+                  {product.category}
+                </td>
+              </tr>
+              {product.sku && (
+                <tr className="bg-amber-50/40">
+                  <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                    SKU / Model
+                  </th>
+                  <td className="px-5 py-3.5 font-mono text-xs text-[#131921]">
+                    {product.sku}
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Availability
+                </th>
+                <td className="px-5 py-3.5 font-bold">
+                  {outOfStock ? (
+                    <span className="text-rose-700">Out of Stock</span>
+                  ) : product.stock <= 5 ? (
+                    <span className="text-rose-600">Only {product.stock} left</span>
+                  ) : product.stock < 10 ? (
+                    <span className="text-amber-700">Only a few left</span>
+                  ) : (
+                    <span className="text-emerald-700">In Stock</span>
+                  )}
+                </td>
+              </tr>
+              {product.sizes?.length > 0 && (
+                <tr className="bg-amber-50/40">
+                  <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                    Available Variants
+                  </th>
+                  <td className="px-5 py-3.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {product.sizes.map((sz) => (
+                        <span
+                          key={sz}
+                          className="px-2.5 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-xs font-bold"
+                        >
+                          {sz}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Delivery
+                </th>
+                <td className="px-5 py-3.5 text-[#131921]">
+                  {freeShippingThreshold <= 0
+                    ? 'Free Express Delivery on all orders'
+                    : `Free Express Delivery on orders over ${formatPrice(freeShippingThreshold)}`}
+                </td>
+              </tr>
+              <tr className="bg-amber-50/40">
+                <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959]">
+                  Customer Rating
+                </th>
+                <td className="px-5 py-3.5 font-semibold text-[#131921]">
+                  {actualReviewCount > 0
+                    ? `${actualRating.toFixed(1)} out of 5 (${actualReviewCount} ${
+                        actualReviewCount === 1 ? 'review' : 'reviews'
+                      })`
+                    : 'No customer reviews yet'}
+                </td>
+              </tr>
+              <tr>
+                <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#565959] align-top">
+                  Description
+                </th>
+                <td className="px-5 py-3.5 text-[#333] leading-relaxed">
+                  {product.description}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Customer Reviews & Photo Upload Section */}
       <section id="reviews" className="mt-14 pt-10 border-t border-[#e7e4dc] space-y-8">
@@ -1135,7 +1276,7 @@ const ProductDetailPage = () => {
       {/* Fullscreen Photo Lightbox */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
           onClick={() => setLightboxUrl('')}
         >
           <button

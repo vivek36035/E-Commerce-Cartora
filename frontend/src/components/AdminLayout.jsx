@@ -11,6 +11,8 @@ import {
   Bell,
   AlertTriangle,
   TrendingUp,
+  Megaphone,
+  Settings,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +55,8 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
     { to: '/admin/categories', label: 'Categories', icon: Tags },
     { to: '/admin/customers', label: 'Customers', icon: Users },
     { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+    { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
+    { to: '/admin/settings', label: 'Offers & Delivery', icon: Settings },
   ];
 
   const handleLogout = () => {
@@ -61,7 +65,7 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f5f3ee] flex flex-col lg:flex-row">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] flex flex-col lg:flex-row">
       {/* Sidebar — fixed full viewport height */}
       <aside className="lg:w-64 lg:h-screen lg:overflow-y-auto overscroll-contain bg-[#111111] text-white shrink-0 flex flex-col">
         <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between lg:block">
@@ -128,12 +132,12 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
 
       {/* Main — independent scroll container */}
       <div className="flex-1 min-w-0 flex flex-col lg:h-screen lg:overflow-y-auto overscroll-contain">
-        <header className="bg-[#ffd814] border-b-2 border-[#131921] px-4 sm:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <header className="bg-[#ffd814] px-4 sm:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#131921] leading-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1F2937] leading-tight">
               {title}
             </h1>
-            {subtitle && <p className="text-sm font-medium text-[#131921]/80 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-sm font-medium text-[#1F2937]/80 mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2.5">
             {/* Notification Bell for Low/Out-of-Stock Products */}

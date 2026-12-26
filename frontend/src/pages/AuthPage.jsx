@@ -332,9 +332,15 @@ const AuthPage = ({ initialMode = 'login' }) => {
               isRegister ? 'translate-x-full' : 'translate-x-0'
             }`}
           >
-            {/* Decorative glowing navbar-accent orbs */}
-            <div className="absolute -top-16 -left-16 w-48 h-48 rounded-full bg-[#febd69]/25 blur-2xl pointer-events-none" />
-            <div className="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-[#f08804]/35 blur-2xl pointer-events-none" />
+            {/* Decorative glowing navbar-accent orbs (zero GPU blur cost) */}
+            <div
+              className="absolute -top-16 -left-16 w-56 h-56 rounded-full pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(254,189,105,0.28) 0%, transparent 70%)' }}
+            />
+            <div
+              className="absolute -bottom-16 -right-16 w-64 h-64 rounded-full pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(240,136,4,0.36) 0%, transparent 70%)' }}
+            />
 
             <div className="relative z-10 space-y-4 max-w-xs">
               {isRegister ? (

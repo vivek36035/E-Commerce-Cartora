@@ -1,6 +1,8 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { ToastProvider } from './context/ToastContext';
 
 import Navbar from './components/Navbar';
@@ -18,6 +20,7 @@ import AuthPage from './pages/AuthPage';
 import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import ProfilePage from './pages/ProfilePage';
+import NotificationsPage from './pages/NotificationsPage';
 
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
@@ -25,10 +28,22 @@ import AdminProductsPage from './pages/admin/AdminProductsPage';
 import AdminCategoriesPage from './pages/admin/AdminCategoriesPage';
 import AdminCustomersPage from './pages/admin/AdminCustomersPage';
 import AdminOrdersPage from './pages/admin/AdminOrdersPage';
+import AdminAnnouncementsPage from './pages/admin/AdminAnnouncementsPage';
+import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
 
+const ScrollToTop = () => {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, hash]);
+  return null;
+};
+
 const StorefrontLayout = () => (
-  <div className="min-h-screen flex flex-col bg-[#e3e6e6] text-[#0f1111]">
+  <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] text-[#0f1111]">
     <Navbar />
     <CartDrawer />
     <main className="flex-1">
@@ -41,9 +56,11 @@ const StorefrontLayout = () => (
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <ToastProvider>
         <AuthProvider>
           <CartProvider>
+            <WishlistProvider>
             <Routes>
               {/* Storefront Routes */}
               <Route element={<StorefrontLayout />}>
@@ -66,6 +83,14 @@ function App() {
                   element={
                     <ProtectedRoute>
                       <ProfilePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <NotificationsPage />
                     </ProtectedRoute>
                   }
                 />
@@ -121,10 +146,27 @@ function App() {
                   </AdminRoute>
                 }
               />
+              <Route
+                path="/admin/announcements"
+                element={
+                  <AdminRoute>
+                    <AdminAnnouncementsPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/settings"
+                element={
+                  <AdminRoute>
+                    <AdminSettingsPage />
+                  </AdminRoute>
+                }
+              />
 
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </WishlistProvider>
           </CartProvider>
         </AuthProvider>
       </ToastProvider>

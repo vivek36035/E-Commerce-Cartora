@@ -1,0 +1,253 @@
+import express from 'express';
+import Setting from '../models/Setting.js';
+import Coupon from '../models/Coupon.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
+
+const router = express.Router();
+
+const getOrCreateSettings = async () => {
+  let settings = await Setting.findOne({ key: 'store' });
+  if (!settings) {
+    settings = await Setting.create({
+      key: 'store',
+      freeShippingThreshold: 1999,
+      shippingFee: 99,
+    });
+  }
+  return settings;
+};
+
+// @desc    Get live store delivery settings
+// @route   GET /api/settings
+// @access  Public
+router.get('/', async (_req, res, next) => {
+  try {
+    const settings = await getOrCreateSettings();
+    res.json({ success: true, settings });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Update store delivery settings (Admin only)
+// @route   PUT /api/settings
+// @access  Private/Admin
+router.put('/', protect, adminOnly, async (req, res, next) => {
+  try {
+    const update = {};
+    if (req.body.freeShippingThreshold !== undefined) {
+      update.freeShippingThreshold = Math.max(0, Number(req.body.freeShippingThreshold) || 0);
+    }
+    if (req.body.shippingFee !== undefined) {
+      update.shippingFee = Math.max(0, Number(req.body.shippingFee) || 0);
+    }
+    if (req.body.festivalTheme !== undefined) {
+      const allowed = ['none', 'christmas', 'diwali', 'ganesh', 'holi'];
+      update.festivalTheme = allowed.includes(req.body.festivalTheme)
+        ? req.body.festivalTheme
+        : 'none';
+    }
+    if (req.body.festivalTitle !== undefined) {
+      update.festivalTitle = String(req.body.festivalTitle || '').trim();
+    }
+    if (req.body.festivalCoupon !== undefined) {
+      update.festivalCoupon = String(req.body.festivalCoupon || '').trim().toUpperCase();
+    }
+    if (req.body.festivalDiscountPercent !== undefined) {
+      update.festivalDiscountPercent = Math.min(
+        90,
+        Math.max(0, Number(req.body.festivalDiscountPercent) || 0)
+      );
+    }
+
+    const settings = await Setting.findOneAndUpdate(
+      { key: 'store' },
+      { $set: update },
+      { new: true, upsert: true }
+    );
+
+    // Auto-sync festival coupon into the Coupons collection so it works immediately at checkout
+    if (settings.festivalCoupon) {
+      const existingCoupon = await Coupon.findOne({ code: settings.festivalCoupon });
+      if (!existingCoupon && settings.festivalDiscountPercent > 0) {
+        await Coupon.create({
+          code: settings.festivalCoupon,
+          discountType: 'percent',
+          discountValue: settings.festivalDiscountPercent,
+          minOrderAmount: 0,
+          isActive: true,
+        });
+      } else if (existingCoupon && req.body.festivalDiscountPercent !== undefined && settings.festivalDiscountPercent > 0) {
+        existingCoupon.discountType = 'percent';
+        existingCoupon.discountValue = settings.festivalDiscountPercent;
+        existingCoupon.isActive = true;
+        await existingCoupon.save();
+      }
+    }
+
+    res.json({
+      success: true,
+      message: 'Store settings updated!',
+      settings,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    List all coupons (Admin only)
+// @route   GET /api/settings/coupons
+// @access  Private/Admin
+router.get('/coupons', protect, adminOnly, async (_req, res, next) => {
+  try {
+    const coupons = await Coupon.find().sort({ createdAt: -1 });
+    res.json({ success: true, coupons });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Create a new coupon (Admin only)
+// @route   POST /api/settings/coupons
+// @access  Private/Admin
+router.post('/coupons', protect, adminOnly, async (req, res, next) => {
+  try {
+    const code = String(req.body.code || '').trim().toUpperCase();
+    const discountType = req.body.discountType === 'flat' ? 'flat' : 'percent';
+    const discountValue = Number(req.body.discountValue);
+    const minOrderAmount = Math.max(0, Number(req.body.minOrderAmount) || 0);
+
+    if (!code) {
+      res.status(400);
+      throw new Error('Coupon code is required');
+    }
+    if (!discountValue || discountValue <= 0) {
+      res.status(400);
+      throw new Error('Enter a valid discount value');
+    }
+    if (discountType === 'percent' && discountValue > 90) {
+      res.status(400);
+      throw new Error('Percentage discount cannot exceed 90%');
+    }
+
+    const exists = await Coupon.findOne({ code });
+    if (exists) {
+      res.status(409);
+      throw new Error(`Coupon "${code}" already exists`);
+    }
+
+    const coupon = await Coupon.create({
+      code,
+      discountType,
+      discountValue,
+      minOrderAmount,
+      isActive: true,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `Coupon "${code}" created!`,
+      coupon,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Toggle coupon active/inactive (Admin only)
+// @route   PATCH /api/settings/coupons/:id
+// @access  Private/Admin
+router.patch('/coupons/:id', protect, adminOnly, async (req, res, next) => {
+  try {
+    const coupon = await Coupon.findById(req.params.id);
+    if (!coupon) {
+      res.status(404);
+      throw new Error('Coupon not found');
+    }
+    coupon.isActive = req.body.isActive !== undefined ? Boolean(req.body.isActive) : !coupon.isActive;
+    await coupon.save();
+    res.json({ success: true, coupon });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Delete a coupon (Admin only)
+// @route   DELETE /api/settings/coupons/:id
+// @access  Private/Admin
+router.delete('/coupons/:id', protect, adminOnly, async (req, res, next) => {
+  try {
+    const deleted = await Coupon.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      res.status(404);
+      throw new Error('Coupon not found');
+    }
+    res.json({ success: true, message: 'Coupon deleted' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Validate & calculate coupon discount for checkout
+// @route   POST /api/settings/coupons/apply
+// @access  Public
+router.post('/coupons/apply', async (req, res, next) => {
+  try {
+    const code = String(req.body.code || '').trim().toUpperCase();
+    const subtotal = Math.max(0, Number(req.body.subtotal) || 0);
+
+    if (!code) {
+      res.status(400);
+      throw new Error('Please enter a coupon code');
+    }
+
+    let coupon = await Coupon.findOne({ code, isActive: true });
+
+    // Fallback: also accept the active festival animation coupon saved in Settings
+    if (!coupon) {
+      const settings = await getOrCreateSettings();
+      if (
+        settings.festivalTheme !== 'none' &&
+        settings.festivalCoupon &&
+        settings.festivalCoupon.toUpperCase() === code &&
+        settings.festivalDiscountPercent > 0
+      ) {
+        coupon = {
+          code: settings.festivalCoupon.toUpperCase(),
+          discountType: 'percent',
+          discountValue: settings.festivalDiscountPercent,
+          minOrderAmount: 0,
+        };
+      }
+    }
+
+    if (!coupon) {
+      res.status(404);
+      throw new Error('Invalid or inactive coupon code');
+    }
+
+    if (subtotal < coupon.minOrderAmount) {
+      res.status(400);
+      throw new Error(`Minimum order of ₹${coupon.minOrderAmount} required for "${code}"`);
+    }
+
+    const discountAmount =
+      coupon.discountType === 'percent'
+        ? Math.min(subtotal, Math.round((subtotal * coupon.discountValue) / 100))
+        : Math.min(subtotal, Math.round(coupon.discountValue));
+
+    res.json({
+      success: true,
+      coupon: {
+        code: coupon.code,
+        discountType: coupon.discountType,
+        discountValue: coupon.discountValue,
+      },
+      discountAmount,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

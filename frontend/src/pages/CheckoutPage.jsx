@@ -29,6 +29,12 @@ const CheckoutPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+
+  const payableTotal = Math.max(0, totalAmount - discountAmount);
 
   const storagePrefix = `cartora_${user?._id || 'guest'}`;
   const savedAddresses = (() => {
@@ -160,6 +166,7 @@ const CheckoutPage = () => {
       })),
       shippingAddress: shipping,
       paymentMethod,
+      couponCode: appliedCoupon?.code || '',
       ...extra,
     };
     const { data } = await api.post('/orders', payload);
@@ -180,7 +187,7 @@ const CheckoutPage = () => {
         }
 
         const { data } = await api.post('/payments/create-order', {
-          amount: totalAmount,
+          amount: payableTotal,
         });
 
         await new Promise((resolve, reject) => {
@@ -363,7 +370,7 @@ const CheckoutPage = () => {
             <div className="grid sm:grid-cols-3 gap-3">
               {[
                 { id: 'COD', label: 'Cash on Delivery', icon: Banknote },
-                { id: 'UPI', label: 'UPI Payment', icon: Smartphone },
+                { id: 'UPI', label: 'Online Payment (UPI / Cards / NetBanking)', icon: Smartphone },
                 { id: 'Card', label: 'Credit / Debit Card', icon: CreditCard },
               ].map((method) => {
                 const active = paymentMethod === method.id;
@@ -442,11 +449,77 @@ const CheckoutPage = () => {
             ))}
           </div>
 
+          {/* Apply Coupon Code */}
+          <div className="border-t border-[#e7e4dc] pt-4 space-y-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#565959]">
+              Coupon Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Enter code (e.g. SAVE20)"
+                className="flex-1 px-3 py-2 text-xs bg-[#faf9f6] border border-[#e7e4dc] rounded-lg uppercase font-semibold focus:outline-none focus:border-[#111111]"
+              />
+              <button
+                type="button"
+                disabled={applyingCoupon}
+                onClick={async () => {
+                  if (!couponInput.trim()) return;
+                  setApplyingCoupon(true);
+                  try {
+                    const { data } = await api.post('/settings/coupons/apply', {
+                      code: couponInput.trim(),
+                      subtotal,
+                    });
+                    setAppliedCoupon(data.coupon);
+                    setDiscountAmount(data.discountAmount);
+                    showToast(`Coupon "${data.coupon.code}" applied! You saved ${formatPrice(data.discountAmount)}`);
+                  } catch (err) {
+                    setAppliedCoupon(null);
+                    setDiscountAmount(0);
+                    showToast(err.message, 'error');
+                  } finally {
+                    setApplyingCoupon(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-[#232f3e] hover:bg-[#131921] text-[#febd69] text-xs font-bold disabled:opacity-60"
+              >
+                {applyingCoupon ? '...' : 'Apply'}
+              </button>
+            </div>
+            {appliedCoupon && (
+              <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+                <span>
+                  {appliedCoupon.code} applied (-{formatPrice(discountAmount)})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null);
+                    setDiscountAmount(0);
+                    setCouponInput('');
+                  }}
+                  className="text-rose-600 hover:underline font-bold"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="border-t border-[#e7e4dc] pt-4 space-y-2 text-sm">
             <div className="flex justify-between text-[#66635c]">
               <span>Subtotal</span>
               <span className="font-medium text-[#111111]">{formatPrice(subtotal)}</span>
             </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>Coupon Discount</span>
+                <span>-{formatPrice(discountAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-[#66635c]">
               <span>Shipping</span>
               <span className="font-medium text-[#111111]">
@@ -455,7 +528,7 @@ const CheckoutPage = () => {
             </div>
             <div className="flex justify-between text-lg font-bold text-[#111111] pt-2 border-t border-[#e7e4dc]">
               <span>Total</span>
-              <span>{formatPrice(totalAmount)}</span>
+              <span>{formatPrice(payableTotal)}</span>
             </div>
           </div>
 
@@ -464,7 +537,7 @@ const CheckoutPage = () => {
             disabled={submitting}
             className="w-full py-3.5 rounded-full bg-[#111111] text-white text-sm font-semibold hover:bg-[#b45309] disabled:opacity-60 transition-colors"
           >
-            {submitting ? 'Placing Order...' : `Place Order · ${formatPrice(totalAmount)}`}
+            {submitting ? 'Placing Order...' : `Place Order · ${formatPrice(payableTotal)}`}
           </button>
         </div>
       </form>
