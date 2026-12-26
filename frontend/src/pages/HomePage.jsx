@@ -352,7 +352,7 @@ const HomePage = () => {
           <section className="w-full px-3 sm:px-5 mt-6">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg sm:text-xl font-extrabold text-[#131921] flex items-center gap-2">
-                Hot Deals (40%+ Off &amp; Featured)
+                Hot Deals
               </h2>
               <Link
                 to="/shop?sort=price_asc"

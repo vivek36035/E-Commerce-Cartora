@@ -14,6 +14,8 @@ import {
   Trash2,
   X,
   Heart,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -34,6 +36,7 @@ const ProductDetailPage = () => {
 
   const [product, setProduct] = useState(null);
   const [activeImage, setActiveImage] = useState('');
+  const [isHoveringGallery, setIsHoveringGallery] = useState(false);
   const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -112,6 +115,28 @@ const ProductDetailPage = () => {
     };
     loadProduct();
   }, [id, isAuthenticated]);
+
+  // Auto-scroll product photos when cursor is NOT hovering on the product gallery
+  useEffect(() => {
+    if (!product || isHoveringGallery) return;
+    const gallery =
+      Array.isArray(product.images) && product.images.length > 0
+        ? product.images
+        : product.image
+        ? [product.image]
+        : [];
+    if (gallery.length <= 1) return;
+
+    const timer = setInterval(() => {
+      setActiveImage((prev) => {
+        const idx = gallery.indexOf(prev);
+        const nextIdx = idx === -1 ? 1 : (idx + 1) % gallery.length;
+        return gallery[nextIdx];
+      });
+    }, 2800);
+
+    return () => clearInterval(timer);
+  }, [product, isHoveringGallery]);
 
   if (loading) return <LoadingSpinner fullScreen label="Loading product details..." />;
 
@@ -193,7 +218,11 @@ const ProductDetailPage = () => {
                 : [];
             const shown = activeImage || gallery[0] || product.image;
             return (
-              <>
+              <div
+                className="space-y-3"
+                onMouseEnter={() => setIsHoveringGallery(true)}
+                onMouseLeave={() => setIsHoveringGallery(false)}
+              >
                 <div className="relative w-full h-[320px] sm:h-[400px] lg:h-[440px] rounded-2xl overflow-hidden bg-white border border-[#e7e4dc] shadow-sm flex items-center justify-center">
                   <button
                     type="button"
@@ -210,14 +239,43 @@ const ProductDetailPage = () => {
                     />
                   </button>
                   <img
+                    key={shown}
                     src={resolveImageUrl(shown)}
                     alt={product.name}
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = getFallbackImage(product.category);
                     }}
-                    className="w-full h-full object-cover object-center"
+                    className="animate-gallery-fade w-full h-full object-cover object-center"
                   />
+                  {gallery.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = gallery.indexOf(shown);
+                          const prevIdx = idx <= 0 ? gallery.length - 1 : idx - 1;
+                          setActiveImage(gallery[prevIdx]);
+                        }}
+                        aria-label="Previous product photo"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-white/95 hover:bg-white border border-gray-300 shadow-md flex items-center justify-center text-[#131921] hover:scale-110 transition-transform"
+                      >
+                        <ChevronLeft className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = gallery.indexOf(shown);
+                          const nextIdx = idx === -1 ? 1 : (idx + 1) % gallery.length;
+                          setActiveImage(gallery[nextIdx]);
+                        }}
+                        aria-label="Next product photo"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-white/95 hover:bg-white border border-gray-300 shadow-md flex items-center justify-center text-[#131921] hover:scale-110 transition-transform"
+                      >
+                        <ChevronRight className="h-5 w-5" />
+                      </button>
+                    </>
+                  )}
                 </div>
                 {gallery.length > 1 && (
                   <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -245,7 +303,7 @@ const ProductDetailPage = () => {
                     ))}
                   </div>
                 )}
-              </>
+              </div>
             );
           })()}
         </div>
