@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Truck, RotateCcw, Sparkles, Zap, Headphones, Star } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Truck, RotateCcw, Zap, Headphones, Star } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -181,8 +181,7 @@ const HomePage = () => {
           {festivalTheme && (
             <div className="relative z-10 w-full h-full px-4 sm:px-10 py-5 sm:py-10 flex items-center justify-between gap-6">
               <div className={`${festivalTheme !== 'none' ? 'max-w-[78%] sm:max-w-sm lg:max-w-md' : 'max-w-xl'} text-white space-y-2 sm:space-y-3 z-10`}>
-                <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded bg-[#febd69] text-[#131921] text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                  <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded bg-[#febd69] text-[#131921] text-[10px] sm:text-xs font-bold uppercase tracking-wider">
                   <span className="truncate">{(HERO_COPY[festivalTheme] || HERO_COPY.none).badge}</span>
                 </span>
                 <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight drop-shadow">
@@ -209,8 +208,7 @@ const HomePage = () => {
                   key={activeDeal._id}
                   className="animate-spotlight-card pointer-events-auto flex flex-col items-center gap-2.5"
                 >
-                  <span className="inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-widest shadow-[0_0_18px_rgba(220,38,38,0.65)] animate-pulse">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <span className="inline-flex items-center px-4 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-widest shadow-[0_0_18px_rgba(220,38,38,0.65)] animate-pulse">
                     Hot Deals
                   </span>
                   <Link
@@ -354,7 +352,6 @@ const HomePage = () => {
           <section className="w-full px-3 sm:px-5 mt-6">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg sm:text-xl font-extrabold text-[#131921] flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-[#c45500]" />
                 Hot Deals (40%+ Off &amp; Featured)
               </h2>
               <Link

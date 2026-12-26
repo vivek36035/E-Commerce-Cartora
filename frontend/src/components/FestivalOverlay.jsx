@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Sparkles } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import api from '../api/axios';
 import { useToast } from '../context/ToastContext';
 
@@ -21,6 +21,7 @@ const FESTIVAL_META = {
   ganesh: {
     label: 'Ganesh Chaturthi Special',
     defaultTitle: 'Ganpati Bappa Morya Offers!',
+    video: '/ganesh-video-clean.webm?v=1',
     backdrop: null,
     accent: '#fbbf24',
   },
@@ -132,7 +133,9 @@ const FestivalOverlay = ({ onThemeChange }) => {
         setShowDealBox(false);
         return;
       }
-      const shouldShow = t >= 5.7 && t < 9.7;
+      // On Ganesh Chaturthi & Diwali show nicely in open space early; on Christmas wait for Santa's box at 5.7s
+      const startTime = activeTheme === 'christmas' ? 5.7 : 1.2;
+      const shouldShow = t >= startTime && t < 9.7;
       setShowDealBox((prev) => (prev !== shouldShow ? shouldShow : prev));
     };
 
@@ -611,7 +614,13 @@ const FestivalOverlay = ({ onThemeChange }) => {
             playsInline
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070b14]/55 via-transparent to-transparent" />
+          <div
+            className={`absolute inset-0 ${
+              activeTheme === 'ganesh'
+                ? 'bg-gradient-to-l from-[#070b14]/40 via-transparent to-transparent'
+                : 'bg-gradient-to-r from-[#070b14]/55 via-transparent to-transparent'
+            }`}
+          />
         </div>
       ) : meta.backdrop ? (
         <div className="pointer-events-none absolute inset-0 overflow-hidden z-[1] bg-[#070b14]">
@@ -620,7 +629,13 @@ const FestivalOverlay = ({ onThemeChange }) => {
             alt={meta.label}
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070b14]/55 via-transparent to-transparent" />
+          <div
+            className={`absolute inset-0 ${
+              activeTheme === 'ganesh'
+                ? 'bg-gradient-to-l from-[#070b14]/40 via-transparent to-transparent'
+                : 'bg-gradient-to-r from-[#070b14]/55 via-transparent to-transparent'
+            }`}
+          />
         </div>
       ) : null}
 
@@ -631,19 +646,36 @@ const FestivalOverlay = ({ onThemeChange }) => {
         aria-hidden="true"
       />
 
-      {/* Upper-Center Pop-Out & Dance Deal Box — shifted slightly left on Diwali so fireworks/text stay clear */}
+      {/* Ganesh Chaturthi upper-right Cartora wishes badge (sits cleanly above the video's golden text) */}
+      {activeTheme === 'ganesh' && (
+        <div className="hidden md:flex pointer-events-none absolute top-7 lg:top-10 right-8 lg:right-16 xl:right-24 z-20 flex-col items-end gap-2 animate-float">
+          <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-[#070b14]/82 border border-[#febd69]/75 shadow-[0_0_24px_rgba(254,189,105,0.3)] text-xs font-extrabold uppercase tracking-widest text-[#febd69]">
+            From Cartora · Warm Festive Wishes
+          </span>
+          <span className="px-3.5 py-1 rounded-full bg-[#070b14]/70 border border-white/15 text-[11px] font-medium text-[#fef3c7] shadow">
+            May Bappa bless you with joy, peace &amp; prosperity
+          </span>
+        </div>
+      )}
+
+      {/* Hot Deal & Coupon Spotlight — placed in open video space per festival */}
       {showDealBox && (
         <div
-          className={`pointer-events-none hidden md:flex absolute inset-0 z-20 items-start justify-center pt-12 lg:pt-16 px-4 ${
-            activeTheme === 'diwali' ? 'lg:pr-56 xl:pr-64' : ''
+          className={`pointer-events-none hidden md:flex absolute inset-0 z-20 px-4 ${
+            activeTheme === 'ganesh'
+              ? 'items-end justify-end pb-6 lg:pb-8 lg:pr-14 xl:pr-20'
+              : activeTheme === 'diwali'
+              ? 'items-start justify-center pt-12 lg:pt-16 lg:pr-56 xl:pr-64'
+              : 'items-start justify-center pt-12 lg:pt-16'
           }`}
         >
           <div
             key={`${activeTheme}-${config.title}-${config.coupon}-${config.discountPercent}-open`}
-            className="animate-deal-zoom pointer-events-auto text-center px-6 py-4 rounded-3xl bg-[#070b14]/90 border-2 border-[#ffd814] shadow-[0_0_50px_rgba(255,216,20,0.45)] max-w-sm w-full"
+            className={`animate-deal-zoom pointer-events-auto text-center rounded-3xl bg-[#070b14]/90 border-2 border-[#ffd814] shadow-[0_0_50px_rgba(255,216,20,0.45)] w-full ${
+              activeTheme === 'ganesh' ? 'max-w-xs px-5 py-3' : 'max-w-sm px-6 py-4'
+            }`}
           >
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#febd69] mb-1.5">
-              <Sparkles className="h-3.5 w-3.5" />
+            <div className="inline-flex items-center text-[11px] font-bold uppercase tracking-widest text-[#febd69] mb-1.5">
               {meta.label}
             </div>
             {config.discountPercent > 0 && (
@@ -678,8 +710,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
             Up to {config.discountPercent}% OFF
           </span>
         )}
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#070b14]/88 border border-[#ffd814]/60 text-[10px] font-bold uppercase tracking-wide text-[#febd69] truncate max-w-full">
-          <Sparkles className="h-2.5 w-2.5 shrink-0" />
+        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#070b14]/88 border border-[#ffd814]/60 text-[10px] font-bold uppercase tracking-wide text-[#febd69] truncate max-w-full">
           <span className="truncate">{config.title || meta.defaultTitle}</span>
         </span>
         {config.coupon && (
