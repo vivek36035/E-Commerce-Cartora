@@ -13,6 +13,10 @@ const AdminSettingsPage = () => {
   // Delivery Settings
   const [freeThreshold, setFreeThreshold] = useState('1999');
   const [shippingFee, setShippingFee] = useState('99');
+  const [savedDelivery, setSavedDelivery] = useState({
+    freeThreshold: 1999,
+    shippingFee: 99,
+  });
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Festival Animation & Offer Settings
@@ -20,6 +24,12 @@ const AdminSettingsPage = () => {
   const [festivalTitle, setFestivalTitle] = useState('');
   const [festivalCoupon, setFestivalCoupon] = useState('');
   const [festivalDiscountPercent, setFestivalDiscountPercent] = useState('0');
+  const [savedFestival, setSavedFestival] = useState({
+    theme: 'none',
+    title: '',
+    coupon: '',
+    discountPercent: 0,
+  });
   const [savingFestival, setSavingFestival] = useState(false);
 
   // Coupons
@@ -42,10 +52,20 @@ const AdminSettingsPage = () => {
         const s = setRes.data.settings || {};
         setFreeThreshold(String(s.freeShippingThreshold ?? 1999));
         setShippingFee(String(s.shippingFee ?? 99));
+        setSavedDelivery({
+          freeThreshold: Number(s.freeShippingThreshold ?? 1999),
+          shippingFee: Number(s.shippingFee ?? 99),
+        });
         setFestivalTheme(s.festivalTheme || 'none');
         setFestivalTitle(s.festivalTitle || '');
         setFestivalCoupon(s.festivalCoupon || '');
         setFestivalDiscountPercent(String(s.festivalDiscountPercent ?? 0));
+        setSavedFestival({
+          theme: s.festivalTheme || 'none',
+          title: s.festivalTitle || '',
+          coupon: (s.festivalCoupon || '').toUpperCase(),
+          discountPercent: Number(s.festivalDiscountPercent) || 0,
+        });
         setCoupons(cpnRes.data.coupons || []);
       } catch (err) {
         showToast(err.message, 'error');
@@ -64,6 +84,10 @@ const AdminSettingsPage = () => {
         freeShippingThreshold: Number(freeThreshold),
         shippingFee: Number(shippingFee),
       });
+      setSavedDelivery({
+        freeThreshold: Number(freeThreshold),
+        shippingFee: Number(shippingFee),
+      });
       showToast('Delivery settings saved! Live across Cart & Checkout.');
     } catch (err) {
       showToast(err.message, 'error');
@@ -76,13 +100,29 @@ const AdminSettingsPage = () => {
     e.preventDefault();
     setSavingFestival(true);
     try {
+      const isSimpleTheme = festivalTheme === 'none';
       const payload = {
         festivalTheme,
-        festivalTitle: festivalTitle.trim(),
-        festivalCoupon: festivalCoupon.trim().toUpperCase(),
-        festivalDiscountPercent: Math.min(90, Math.max(0, Number(festivalDiscountPercent) || 0)),
+        festivalTitle: isSimpleTheme ? '' : festivalTitle.trim(),
+        festivalCoupon: isSimpleTheme ? '' : festivalCoupon.trim().toUpperCase(),
+        festivalDiscountPercent: isSimpleTheme
+          ? 0
+          : Math.min(100, Math.max(0, Number(festivalDiscountPercent) || 0)),
       };
       await api.put('/settings', payload);
+      setSavedFestival({
+        theme: payload.festivalTheme,
+        title: payload.festivalTitle,
+        coupon: payload.festivalCoupon,
+        discountPercent: payload.festivalDiscountPercent,
+      });
+      // Refresh coupons list so auto-synced festival coupon shows up immediately
+      try {
+        const cpnRes = await api.get('/settings/coupons');
+        setCoupons(cpnRes.data.coupons || []);
+      } catch {
+        // ignore refresh error
+      }
       try {
         localStorage.setItem(
           'cartora_festival_settings',
@@ -180,44 +220,63 @@ const AdminSettingsPage = () => {
                   <option value="holi">Holi</option>
                 </select>
               </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
-                  Festival Offer Message
-                </label>
-                <input
-                  type="text"
-                  value={festivalTitle}
-                  onChange={(e) => setFestivalTitle(e.target.value)}
-                  placeholder="e.g. Christmas Mega Sale!"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl focus:outline-none focus:border-[#131921]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
-                  Hot Deal % Off
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="90"
-                  value={festivalDiscountPercent}
-                  onChange={(e) => setFestivalDiscountPercent(e.target.value)}
-                  placeholder="e.g. 50"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl font-bold focus:outline-none focus:border-[#131921]"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
-                  Coupon Code
-                </label>
-                <input
-                  type="text"
-                  value={festivalCoupon}
-                  onChange={(e) => setFestivalCoupon(e.target.value.toUpperCase())}
-                  placeholder="e.g. XMAS20"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl uppercase font-bold focus:outline-none focus:border-[#131921]"
-                />
-              </div>
+              {festivalTheme !== 'none' && (
+                <>
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
+                      Festival Offer Message
+                    </label>
+                    <input
+                      type="text"
+                      value={festivalTitle}
+                      onChange={(e) => setFestivalTitle(e.target.value)}
+                      placeholder="e.g. Christmas Mega Sale!"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl focus:outline-none focus:border-[#131921]"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
+                      Hot Deal % Off
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={festivalDiscountPercent}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setFestivalDiscountPercent('');
+                          return;
+                        }
+                        const num = Number(raw);
+                        if (num > 100) {
+                          setFestivalDiscountPercent('100');
+                          showToast('Offer percentage cannot exceed 100%', 'error');
+                        } else if (num < 0) {
+                          setFestivalDiscountPercent('0');
+                        } else {
+                          setFestivalDiscountPercent(raw);
+                        }
+                      }}
+                      placeholder="e.g. 50"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl font-bold focus:outline-none focus:border-[#131921]"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1">
+                      Coupon Code
+                    </label>
+                    <input
+                      type="text"
+                      value={festivalCoupon}
+                      onChange={(e) => setFestivalCoupon(e.target.value.toUpperCase())}
+                      placeholder="e.g. XMAS20"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-gray-500 rounded-xl uppercase font-bold focus:outline-none focus:border-[#131921]"
+                    />
+                  </div>
+                </>
+              )}
               <div className="sm:col-span-2">
                 <button
                   type="submit"
@@ -227,6 +286,33 @@ const AdminSettingsPage = () => {
                   <Save className="h-4 w-4" />
                   {savingFestival ? 'Saving...' : 'Save'}
                 </button>
+              </div>
+              <div className="sm:col-span-12 pt-1 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                  ● Currently Used:
+                </span>
+                <span className="font-bold text-[#131921] capitalize">
+                  {savedFestival.theme === 'none' ? 'Simple (No Festival)' : savedFestival.theme}
+                </span>
+                {savedFestival.theme !== 'none' && (
+                  <>
+                    {savedFestival.coupon && (
+                      <span className="px-2.5 py-0.5 rounded bg-[#ffd814] text-[#131921] font-extrabold tracking-wider">
+                        {savedFestival.coupon}
+                      </span>
+                    )}
+                    {savedFestival.discountPercent > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-red-600 text-white font-bold">
+                        {savedFestival.discountPercent}% OFF
+                      </span>
+                    )}
+                    {savedFestival.title && (
+                      <span className="text-[#565959] truncate max-w-md">
+                        “{savedFestival.title}”
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
             </form>
           </section>
@@ -280,6 +366,19 @@ const AdminSettingsPage = () => {
                   {savingSettings ? 'Saving...' : 'Save Rules'}
                 </button>
               </div>
+              <div className="sm:col-span-12 pt-1 flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                  ● Currently Used:
+                </span>
+                <span className="px-2.5 py-0.5 rounded bg-[#ffd814] text-[#131921] font-extrabold">
+                  {savedDelivery.freeThreshold <= 0
+                    ? 'Free Delivery on ALL Orders'
+                    : `Free Delivery over ${formatPrice(savedDelivery.freeThreshold)}`}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white border border-gray-400 text-[#131921] font-bold">
+                  Shipping Fee: {formatPrice(savedDelivery.shippingFee)}
+                </span>
+              </div>
             </form>
           </section>
 
@@ -329,12 +428,18 @@ const AdminSettingsPage = () => {
                     <input
                       type="number"
                       min="1"
-                      max={couponForm.discountType === 'percent' ? '90' : undefined}
+                      max={couponForm.discountType === 'percent' ? '100' : undefined}
                       required
                       value={couponForm.discountValue}
-                      onChange={(e) =>
-                        setCouponForm({ ...couponForm, discountValue: e.target.value })
-                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (couponForm.discountType === 'percent' && Number(raw) > 100) {
+                          setCouponForm({ ...couponForm, discountValue: '100' });
+                          showToast('Coupon percentage cannot exceed 100%', 'error');
+                          return;
+                        }
+                        setCouponForm({ ...couponForm, discountValue: raw });
+                      }}
                       className="w-full px-3 py-2 text-sm bg-white border border-gray-500 rounded-xl"
                     />
                   </div>
@@ -394,6 +499,12 @@ const AdminSettingsPage = () => {
                           >
                             {c.isActive ? 'Active' : 'Paused'}
                           </span>
+                          {savedFestival.coupon &&
+                            savedFestival.coupon.toUpperCase() === c.code.toUpperCase() && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#232f3e] text-[#febd69]">
+                                Currently Used in Animation
+                              </span>
+                            )}
                         </div>
                         <p className="text-xs text-[#565959] mt-1">
                           {c.discountType === 'percent'

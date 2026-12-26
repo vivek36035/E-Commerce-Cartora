@@ -55,10 +55,15 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
     }
     if (req.body.festivalDiscountPercent !== undefined) {
       update.festivalDiscountPercent = Math.min(
-        90,
+        100,
         Math.max(0, Number(req.body.festivalDiscountPercent) || 0)
       );
     }
+
+    const prevSettings = await getOrCreateSettings();
+    const prevFestivalCoupon = prevSettings.festivalCoupon
+      ? prevSettings.festivalCoupon.toUpperCase()
+      : '';
 
     const settings = await Setting.findOneAndUpdate(
       { key: 'store' },
@@ -66,8 +71,16 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
       { new: true, upsert: true }
     );
 
-    // Auto-sync festival coupon into the Coupons collection so it works immediately at checkout
-    if (settings.festivalCoupon) {
+    // If switched to Simple (No Festival) or coupon code changed, deactivate the old festival coupon
+    if (
+      prevFestivalCoupon &&
+      (settings.festivalTheme === 'none' || settings.festivalCoupon !== prevFestivalCoupon)
+    ) {
+      await Coupon.updateOne({ code: prevFestivalCoupon }, { $set: { isActive: false } });
+    }
+
+    // Auto-sync active festival coupon into the Coupons collection so it works immediately at checkout
+    if (settings.festivalTheme !== 'none' && settings.festivalCoupon) {
       const existingCoupon = await Coupon.findOne({ code: settings.festivalCoupon });
       if (!existingCoupon && settings.festivalDiscountPercent > 0) {
         await Coupon.create({
@@ -77,9 +90,11 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
           minOrderAmount: 0,
           isActive: true,
         });
-      } else if (existingCoupon && req.body.festivalDiscountPercent !== undefined && settings.festivalDiscountPercent > 0) {
-        existingCoupon.discountType = 'percent';
-        existingCoupon.discountValue = settings.festivalDiscountPercent;
+      } else if (existingCoupon) {
+        if (req.body.festivalDiscountPercent !== undefined && settings.festivalDiscountPercent > 0) {
+          existingCoupon.discountType = 'percent';
+          existingCoupon.discountValue = settings.festivalDiscountPercent;
+        }
         existingCoupon.isActive = true;
         await existingCoupon.save();
       }
@@ -125,9 +140,9 @@ router.post('/coupons', protect, adminOnly, async (req, res, next) => {
       res.status(400);
       throw new Error('Enter a valid discount value');
     }
-    if (discountType === 'percent' && discountValue > 90) {
+    if (discountType === 'percent' && discountValue > 100) {
       res.status(400);
-      throw new Error('Percentage discount cannot exceed 90%');
+      throw new Error('Percentage discount cannot exceed 100%');
     }
 
     const exists = await Coupon.findOne({ code });

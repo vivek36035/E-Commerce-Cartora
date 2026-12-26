@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Smartphone, Banknote, ShieldCheck, MapPin, Printer } from 'lucide-react';
+import { CheckCircle2, CreditCard, Smartphone, Banknote, ShieldCheck, MapPin, Printer, X } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -23,6 +23,7 @@ const CheckoutPage = () => {
     country: user?.address?.country || 'India',
   });
   const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedUpi, setSelectedUpi] = useState('');
   const [verifyingUpi, setVerifyingUpi] = useState(false);
   const [upiVerifiedName, setUpiVerifiedName] = useState('');
@@ -154,7 +155,13 @@ const CheckoutPage = () => {
   }
 
   const handleChange = (e) => {
-    setShipping((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    if (name === 'phone') {
+      const digits = value.replace(/\D/g, '').slice(0, 10);
+      setShipping((prev) => ({ ...prev, phone: digits }));
+      return;
+    }
+    setShipping((prev) => ({ ...prev, [name]: value }));
   };
 
   const placeFinalOrder = async (extra = {}) => {
@@ -175,56 +182,89 @@ const CheckoutPage = () => {
     showToast('Order placed successfully!');
   };
 
-  const handleSubmit = async (e) => {
+  const openRazorpayCheckout = async () => {
+    if (!window.Razorpay) {
+      throw new Error('Razorpay SDK failed to load. Please refresh the page and try again.');
+    }
+
+    const { data } = await api.post('/payments/create-order', {
+      amount: payableTotal,
+    });
+
+    await new Promise((resolve, reject) => {
+      const rzp = new window.Razorpay({
+        key: data.keyId,
+        amount: data.order.amount,
+        currency: data.order.currency,
+        name: 'Cartora',
+        description: 'Order Payment',
+        order_id: data.order.id,
+        prefill: {
+          name: shipping.fullName,
+          email: user?.email || '',
+          contact: String(shipping.phone || '').replace(/[^\d+]/g, ''),
+          method: 'upi',
+          vpa: selectedUpi || undefined,
+        },
+        config: {
+          display: {
+            blocks: {
+              upi: {
+                name: 'Pay via UPI / QR / GPay / PhonePe / Paytm',
+                instruments: [{ method: 'upi' }],
+              },
+            },
+            sequence: ['block.upi'],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        },
+        theme: { color: '#232f3e' },
+        handler: async (response) => {
+          try {
+            await api.post('/payments/verify-payment', response);
+            await placeFinalOrder({ paymentMethod: 'UPI' });
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        },
+        modal: {
+          ondismiss: () => reject(new Error('Payment cancelled. Order was not placed.')),
+        },
+      });
+      rzp.on('payment.failed', (resp) => {
+        reject(new Error(resp?.error?.description || 'Razorpay payment failed'));
+      });
+      rzp.open();
+    });
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
+
+    const cleanPhone = String(shipping.phone || '').replace(/\D/g, '');
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setShowPaymentModal(true);
+  };
+
+  const handleChoosePayment = async (methodId) => {
+    setPaymentMethod(methodId);
+    setError('');
     setSubmitting(true);
-
     try {
-      if (paymentMethod === 'UPI') {
-        if (!window.Razorpay) {
-          throw new Error('Razorpay SDK failed to load. Please refresh the page and try again.');
-        }
-
-        const { data } = await api.post('/payments/create-order', {
-          amount: payableTotal,
-        });
-
-        await new Promise((resolve, reject) => {
-          const rzp = new window.Razorpay({
-            key: data.keyId,
-            amount: data.order.amount,
-            currency: data.order.currency,
-            name: 'Cartora',
-            description: 'Order Payment',
-            order_id: data.order.id,
-            prefill: {
-              name: shipping.fullName,
-              email: user?.email || '',
-              contact: shipping.phone,
-              vpa: selectedUpi || undefined,
-            },
-            theme: { color: '#232f3e' },
-            handler: async (response) => {
-              try {
-                await api.post('/payments/verify-payment', response);
-                await placeFinalOrder({ paymentMethod: 'UPI' });
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            },
-            modal: {
-              ondismiss: () => reject(new Error('Payment cancelled. Order was not placed.')),
-            },
-          });
-          rzp.on('payment.failed', (resp) => {
-            reject(new Error(resp?.error?.description || 'Razorpay payment failed'));
-          });
-          rzp.open();
-        });
+      if (methodId === 'UPI') {
+        setShowPaymentModal(false);
+        await openRazorpayCheckout();
       } else {
-        await placeFinalOrder();
+        await placeFinalOrder({ paymentMethod: methodId });
+        setShowPaymentModal(false);
       }
     } catch (err) {
       setError(err.message);
@@ -293,11 +333,16 @@ const CheckoutPage = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[#66635c] mb-1">
-                  Phone Number *
+                  Phone Number (10 digits) *
                 </label>
                 <input
                   type="tel"
                   name="phone"
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="[0-9]{10}"
+                  title="Please enter a valid 10-digit mobile number"
+                  placeholder="10-digit mobile number"
                   required
                   value={shipping.phone}
                   onChange={handleChange}
@@ -362,59 +407,6 @@ const CheckoutPage = () => {
                 />
               </div>
             </div>
-          </div>
-
-          {/* Payment Method */}
-          <div className="bg-white border border-[#e7e4dc] rounded-3xl p-6 sm:p-8 space-y-4">
-            <h2 className="text-lg font-bold text-[#111111]">Payment Method</h2>
-            <div className="grid sm:grid-cols-3 gap-3">
-              {[
-                { id: 'COD', label: 'Cash on Delivery', icon: Banknote },
-                { id: 'UPI', label: 'Online Payment (UPI / Cards / NetBanking)', icon: Smartphone },
-                { id: 'Card', label: 'Credit / Debit Card', icon: CreditCard },
-              ].map((method) => {
-                const active = paymentMethod === method.id;
-                return (
-                  <button
-                    key={method.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(method.id)}
-                    className={`flex flex-col items-center gap-2 p-4 rounded-2xl border text-center transition-all ${
-                      active
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#e7e4dc] bg-[#faf9f6] text-[#111111] hover:border-[#111111]/40'
-                    }`}
-                  >
-                    <method.icon className="h-5 w-5" />
-                    <span className="text-xs font-semibold">{method.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {paymentMethod === 'UPI' && (
-              <div className="mt-4 p-4 rounded-xl bg-amber-50/50 border border-gray-500 space-y-3">
-                <p className="text-xs font-bold text-[#131921]">
-                  Pay via Razorpay UPI (Mobile Number: {shipping.phone || 'Enter phone above'})
-                </p>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                  <p className="text-xs text-[#565959]">
-                    Razorpay Checkout will open directly using your mobile number so you can pay via UPI, QR, GPay, PhonePe, or Paytm.
-                  </p>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="px-5 py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold whitespace-nowrap disabled:opacity-60"
-                  >
-                    {submitting ? 'Opening Razorpay...' : 'Open Razorpay & Pay'}
-                  </button>
-                </div>
-              </div>
-            )}
-            <p className="text-xs text-[#66635c] flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              Order totals are verified server-side against live inventory prices.
-            </p>
           </div>
         </div>
 
@@ -541,6 +533,81 @@ const CheckoutPage = () => {
           </button>
         </div>
       </form>
+
+      {/* Payment Method Modal — appears after clicking Place Order */}
+      {showPaymentModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => !submitting && setShowPaymentModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden"
+          >
+            <div className="px-6 py-4 bg-[#ffd814] flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-extrabold text-[#1F2937]">Choose Payment Method</h2>
+                <p className="text-xs font-semibold text-[#1F2937]/80">
+                  Payable Total: {formatPrice(payableTotal)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowPaymentModal(false)}
+                className="p-1.5 rounded-full hover:bg-black/10 text-[#1F2937]"
+                aria-label="Close payment modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3">
+              {[
+                {
+                  id: 'COD',
+                  label: 'Cash on Delivery',
+                  desc: 'Pay with cash when your order arrives',
+                  icon: Banknote,
+                },
+                {
+                  id: 'UPI',
+                  label: 'Online Payment (UPI / Cards / NetBanking)',
+                  desc: 'Opens Razorpay Checkout securely',
+                  icon: Smartphone,
+                },
+                {
+                  id: 'Card',
+                  label: 'Credit / Debit Card',
+                  desc: 'Pay using your saved or bank card',
+                  icon: CreditCard,
+                },
+              ].map((method) => (
+                <button
+                  key={method.id}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleChoosePayment(method.id)}
+                  className="w-full flex items-center gap-3.5 p-4 rounded-2xl border border-gray-300 bg-[#faf9f6] hover:bg-amber-50 hover:border-[#111111] text-left transition-colors disabled:opacity-60"
+                >
+                  <div className="h-10 w-10 rounded-xl bg-[#131921] text-[#ffd814] flex items-center justify-center shrink-0">
+                    <method.icon className="h-5 w-5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-[#111111]">{method.label}</p>
+                    <p className="text-xs text-[#66635c]">{method.desc}</p>
+                  </div>
+                </button>
+              ))}
+
+              <p className="pt-2 text-[11px] text-[#66635c] flex items-center justify-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                Order totals are verified server-side against live inventory prices.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

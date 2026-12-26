@@ -36,7 +36,7 @@ const settingSchema = new mongoose.Schema(
     festivalDiscountPercent: {
       type: Number,
       min: 0,
-      max: 90,
+      max: 100,
       default: 0,
     },
   },

@@ -26,7 +26,7 @@ router.post('/verify-upi', protect, async (req, res, next) => {
 
     const keys = getRazorpayKeys();
     if (!keys) {
-      res.status(400);
+      res.status(503);
       throw new Error(
         'Razorpay test keys are not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env.'
       );
@@ -77,7 +77,7 @@ router.post('/create-order', protect, async (req, res, next) => {
 
     const keys = getRazorpayKeys();
     if (!keys) {
-      res.status(400);
+      res.status(503);
       throw new Error(
         'Razorpay test keys are not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env.'
       );

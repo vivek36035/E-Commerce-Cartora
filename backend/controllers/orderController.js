@@ -46,7 +46,7 @@ export const createOrder = async (req, res, next) => {
       }
 
       if (product.stock < qty) {
-        res.status(400);
+        res.status(409);
         throw new Error(`Insufficient stock for "${product.name}". Only ${product.stock} left.`);
       }
 

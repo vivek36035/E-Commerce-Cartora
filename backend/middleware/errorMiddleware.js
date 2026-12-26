@@ -8,9 +8,19 @@ export const errorHandler = (err, _req, res, _next) => {
   let statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
   let message = err.message || 'Internal Server Error';
 
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    statusCode = 400;
+    message = 'Invalid JSON payload';
+  }
+
   if (err.name === 'CastError' && err.kind === 'ObjectId') {
     statusCode = 400;
     message = 'Invalid resource ID format';
+  }
+
+  if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    statusCode = 401;
+    message = 'Not authorized — invalid or expired token';
   }
 
   if (err.code === 11000) {
@@ -27,12 +37,13 @@ export const errorHandler = (err, _req, res, _next) => {
   }
 
   if (err.code === 'LIMIT_FILE_SIZE') {
-    statusCode = 400;
-    message = 'Uploaded file is too large. Maximum size is 5 MB.';
+    statusCode = 413;
+    message = 'Uploaded file is too large. Maximum allowed size is 25 MB.';
   }
 
   res.status(statusCode).json({
     success: false,
+    statusCode,
     message,
     stack: process.env.NODE_ENV === 'production' ? undefined : err.stack,
   });
