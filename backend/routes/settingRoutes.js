@@ -42,10 +42,7 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
       update.shippingFee = Math.max(0, Number(req.body.shippingFee) || 0);
     }
     if (req.body.festivalTheme !== undefined) {
-      const allowed = ['none', 'christmas', 'diwali', 'ganesh', 'holi'];
-      update.festivalTheme = allowed.includes(req.body.festivalTheme)
-        ? req.body.festivalTheme
-        : 'none';
+      update.festivalTheme = String(req.body.festivalTheme || 'none').trim() || 'none';
     }
     if (req.body.festivalTitle !== undefined) {
       update.festivalTitle = String(req.body.festivalTitle || '').trim();
@@ -104,6 +101,79 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
       success: true,
       message: 'Store settings updated!',
       settings,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Add a custom festival manually (Admin only)
+// @route   POST /api/settings/festivals
+// @access  Private/Admin
+router.post('/festivals', protect, adminOnly, async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const mediaUrl = String(req.body.mediaUrl || '').trim();
+    if (!name) {
+      res.status(400);
+      throw new Error('Festival name is required');
+    }
+
+    const key = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (!key || ['none', 'christmas', 'diwali', 'ganesh', 'holi'].includes(key)) {
+      res.status(409);
+      throw new Error(`Festival "${name}" already exists`);
+    }
+
+    const settings = await getOrCreateSettings();
+    if ((settings.customFestivals || []).some((f) => f.key === key)) {
+      res.status(409);
+      throw new Error(`Festival "${name}" already exists`);
+    }
+
+    settings.customFestivals = [...(settings.customFestivals || []), { key, name, mediaUrl }];
+    await settings.save();
+
+    res.status(201).json({
+      success: true,
+      message: `Festival "${name}" added!`,
+      festival: { key, name, mediaUrl },
+      customFestivals: settings.customFestivals,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// @desc    Delete a custom festival (Admin only)
+// @route   DELETE /api/settings/festivals/:key
+// @access  Private/Admin
+router.delete('/festivals/:key', protect, adminOnly, async (req, res, next) => {
+  try {
+    const targetKey = String(req.params.key || '').trim().toLowerCase();
+    const settings = await getOrCreateSettings();
+    const before = (settings.customFestivals || []).length;
+    settings.customFestivals = (settings.customFestivals || []).filter((f) => f.key !== targetKey);
+    if (settings.customFestivals.length === before) {
+      res.status(404);
+      throw new Error('Custom festival not found');
+    }
+    if (settings.festivalTheme === targetKey) {
+      settings.festivalTheme = 'none';
+      settings.festivalTitle = '';
+      settings.festivalCoupon = '';
+      settings.festivalDiscountPercent = 0;
+    }
+    await settings.save();
+    res.json({
+      success: true,
+      message: 'Custom festival deleted',
+      customFestivals: settings.customFestivals,
+      festivalTheme: settings.festivalTheme,
     });
   } catch (error) {
     next(error);

@@ -19,8 +19,21 @@ const settingSchema = new mongoose.Schema(
     },
     festivalTheme: {
       type: String,
-      enum: ['none', 'christmas', 'diwali', 'ganesh', 'holi'],
+      trim: true,
       default: 'none',
+    },
+    customFestivals: {
+      type: [
+        new mongoose.Schema(
+          {
+            key: { type: String, required: true, trim: true },
+            name: { type: String, required: true, trim: true },
+            mediaUrl: { type: String, trim: true, default: '' },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
     },
     festivalTitle: {
       type: String,

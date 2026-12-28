@@ -83,6 +83,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
     title: cached?.title || '',
     coupon: cached?.coupon || '',
     discountPercent: Number(cached?.discountPercent) || 0,
+    customFestivals: Array.isArray(cached?.customFestivals) ? cached.customFestivals : [],
   }));
   const [showDealBox, setShowDealBox] = useState(false);
 
@@ -94,6 +95,9 @@ const FestivalOverlay = ({ onThemeChange }) => {
       title: storeSettings.festivalTitle || '',
       coupon: storeSettings.festivalCoupon || '',
       discountPercent: Number(storeSettings.festivalDiscountPercent) || 0,
+      customFestivals: Array.isArray(storeSettings.customFestivals)
+        ? storeSettings.customFestivals
+        : [],
     };
     setConfig(nextConfig);
     try {
@@ -106,8 +110,24 @@ const FestivalOverlay = ({ onThemeChange }) => {
   }, [storeSettings, onThemeChange]);
 
   const activeTheme = config.theme;
-  const meta = loaded ? FESTIVAL_META[activeTheme] || null : null;
-  const isSimple = loaded && activeTheme === 'none';
+  const customMatch = (config.customFestivals || []).find((f) => f.key === activeTheme);
+  const isVideoUrl = (url = '') => /\.(mp4|webm|mov)(\?.*)?$/i.test(url);
+  const meta = loaded
+    ? FESTIVAL_META[activeTheme] ||
+      (customMatch
+        ? {
+            label: `${customMatch.name} Special`,
+            defaultTitle: `Happy ${customMatch.name}!`,
+            video: isVideoUrl(customMatch.mediaUrl) ? customMatch.mediaUrl : null,
+            backdrop:
+              customMatch.mediaUrl && !isVideoUrl(customMatch.mediaUrl)
+                ? customMatch.mediaUrl
+                : null,
+            accent: '#ffd814',
+          }
+        : null)
+    : null;
+  const isSimple = loaded && !meta;
 
   // Keep Hot Deal box synced directly to video.currentTime (never drifts or opens early!)
   useEffect(() => {
@@ -508,7 +528,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
           ctx.fill();
           ctx.restore();
         }
-      } else if (activeTheme === 'holi') {
+      } else if (activeTheme === 'holi' || customMatch) {
         for (const c of clouds) {
           c.x += c.vx + Math.sin(time * 0.5 + c.phase) * 0.25;
           c.y += c.vy;

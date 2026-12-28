@@ -32,6 +32,13 @@ const AdminSettingsPage = () => {
   });
   const [savingFestival, setSavingFestival] = useState(false);
 
+  // Custom Festivals Manager
+  const [customFestivals, setCustomFestivals] = useState([]);
+  const [showAddFestival, setShowAddFestival] = useState(false);
+  const [newFestivalName, setNewFestivalName] = useState('');
+  const [newFestivalMedia, setNewFestivalMedia] = useState('');
+  const [addingFestival, setAddingFestival] = useState(false);
+
   // Coupons
   const [coupons, setCoupons] = useState([]);
   const [couponForm, setCouponForm] = useState({
@@ -60,6 +67,7 @@ const AdminSettingsPage = () => {
         setFestivalTitle(s.festivalTitle || '');
         setFestivalCoupon(s.festivalCoupon || '');
         setFestivalDiscountPercent(String(s.festivalDiscountPercent ?? 0));
+        setCustomFestivals(Array.isArray(s.customFestivals) ? s.customFestivals : []);
         setSavedFestival({
           theme: s.festivalTheme || 'none',
           title: s.festivalTitle || '',
@@ -131,6 +139,7 @@ const AdminSettingsPage = () => {
             title: payload.festivalTitle,
             coupon: payload.festivalCoupon,
             discountPercent: payload.festivalDiscountPercent,
+            customFestivals,
           })
         );
       } catch {
@@ -177,6 +186,43 @@ const AdminSettingsPage = () => {
     }
   };
 
+  const handleAddCustomFestival = async (e) => {
+    e.preventDefault();
+    if (!newFestivalName.trim()) return;
+    setAddingFestival(true);
+    try {
+      const { data } = await api.post('/settings/festivals', {
+        name: newFestivalName.trim(),
+        mediaUrl: newFestivalMedia.trim(),
+      });
+      setCustomFestivals(data.customFestivals || []);
+      setFestivalTheme(data.festival.key);
+      setNewFestivalName('');
+      setNewFestivalMedia('');
+      setShowAddFestival(false);
+      showToast(data.message);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setAddingFestival(false);
+    }
+  };
+
+  const handleDeleteCustomFestival = async (fest) => {
+    if (!window.confirm(`Delete custom festival "${fest.name}"?`)) return;
+    try {
+      const { data } = await api.delete(`/settings/festivals/${fest.key}`);
+      setCustomFestivals(data.customFestivals || []);
+      if (festivalTheme === fest.key) {
+        setFestivalTheme('none');
+        setSavedFestival({ theme: 'none', title: '', coupon: '', discountPercent: 0 });
+      }
+      showToast(data.message);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
   const handleDeleteCoupon = async (coupon) => {
     if (!window.confirm(`Delete coupon "${coupon.code}"?`)) return;
     try {
@@ -218,6 +264,11 @@ const AdminSettingsPage = () => {
                   <option value="diwali">Diwali</option>
                   <option value="ganesh">Ganesh Chaturthi</option>
                   <option value="holi">Holi</option>
+                  {customFestivals.map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.name}
+                    </option>
+                  ))}
                 </select>
               </div>
               {festivalTheme !== 'none' && (
@@ -315,6 +366,82 @@ const AdminSettingsPage = () => {
                 )}
               </div>
             </form>
+
+            {/* Manual Custom Festival Creator */}
+            <div className="px-6 pb-5 pt-3 border-t border-amber-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddFestival((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#232f3e] hover:bg-[#131921] text-[#ffd814] text-xs font-bold"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {showAddFestival ? 'Close' : 'Add Custom Festival'}
+                </button>
+                {customFestivals.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {customFestivals.map((f) => (
+                      <span
+                        key={f.key}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-white border border-gray-300 text-xs font-bold text-[#131921]"
+                      >
+                        {f.name}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomFestival(f)}
+                          className="text-rose-600 hover:text-rose-800 p-0.5"
+                          aria-label={`Delete ${f.name}`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {showAddFestival && (
+                <form
+                  onSubmit={handleAddCustomFestival}
+                  className="grid sm:grid-cols-12 gap-3 items-end p-4 rounded-xl bg-white border border-gray-300"
+                >
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959] mb-1">
+                      Festival Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newFestivalName}
+                      onChange={(e) => setNewFestivalName(e.target.value)}
+                      placeholder="e.g. Gudi Padwa, Eid, Navratri"
+                      className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959] mb-1">
+                      Video / Image URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={newFestivalMedia}
+                      onChange={(e) => setNewFestivalMedia(e.target.value)}
+                      placeholder="https://... (.mp4, .webm, .jpg, or leave blank for festive lights)"
+                      className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={addingFestival}
+                      className="w-full py-2 px-3 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#131921] text-xs font-extrabold disabled:opacity-60"
+                    >
+                      {addingFestival ? 'Adding...' : '+ Add Festival'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </section>
 
           {/* 1. Delivery Settings Card */}

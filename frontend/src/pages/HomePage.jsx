@@ -142,7 +142,7 @@ const HERO_COPY = {
 };
 
 const HomePage = () => {
-  const { freeShippingThreshold = 1999 } = useCart();
+  const { freeShippingThreshold = 1999, storeSettings } = useCart();
   const [featured, setFeatured] = useState([]);
   const [latest, setLatest] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -231,20 +231,42 @@ const HomePage = () => {
             <div className="relative z-10 w-full h-full px-4 sm:px-10 py-5 sm:py-10 flex items-center justify-between gap-6">
               <div className={`${festivalTheme !== 'none' ? 'max-w-[78%] sm:max-w-sm lg:max-w-md' : 'max-w-xl'} text-white space-y-2 sm:space-y-3 z-10`}>
                 <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded bg-[#febd69] text-[#131921] text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                  <span className="truncate">{(HERO_COPY[festivalTheme] || HERO_COPY.none).badge}</span>
+                  <span className="truncate">
+                    {(() => {
+                      if (HERO_COPY[festivalTheme]) return HERO_COPY[festivalTheme].badge;
+                      const custom = (storeSettings?.customFestivals || []).find(
+                        (f) => f.key === festivalTheme
+                      );
+                      return custom ? `From Cartora · ${custom.name} Special` : HERO_COPY.none.badge;
+                    })()}
+                  </span>
                 </span>
                 <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight drop-shadow">
-                  {(HERO_COPY[festivalTheme] || HERO_COPY.none).heading}
+                  {(() => {
+                    if (HERO_COPY[festivalTheme]) return HERO_COPY[festivalTheme].heading;
+                    const custom = (storeSettings?.customFestivals || []).find(
+                      (f) => f.key === festivalTheme
+                    );
+                    return custom ? `Happy ${custom.name}!` : HERO_COPY.none.heading;
+                  })()}
                 </h1>
                 <p className="text-xs sm:text-base text-[#f1f5f9] drop-shadow line-clamp-2 sm:line-clamp-none">
-                  {(HERO_COPY[festivalTheme] || HERO_COPY.none).subtitle}
+                  {(() => {
+                    if (HERO_COPY[festivalTheme]) return HERO_COPY[festivalTheme].subtitle;
+                    const custom = (storeSettings?.customFestivals || []).find(
+                      (f) => f.key === festivalTheme
+                    );
+                    return custom
+                      ? `Warm wishes from Cartora — celebrating ${custom.name} with joy and special festive offers.`
+                      : HERO_COPY.none.subtitle;
+                  })()}
                 </p>
                 <div className="pt-0.5 sm:pt-1 flex flex-wrap gap-2 sm:gap-3">
                   <Link
                     to="/shop"
                     className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#0f1111] text-xs sm:text-sm font-bold transition-colors"
                   >
-                    {(HERO_COPY[festivalTheme] || HERO_COPY.none).cta}
+                    {(HERO_COPY[festivalTheme] || { cta: 'Shop Festive Deals' }).cta}
                     <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </Link>
                 </div>

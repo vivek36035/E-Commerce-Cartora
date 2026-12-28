@@ -33,9 +33,94 @@ const Navbar = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [orderNotifs, setOrderNotifs] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [liveCity, setLiveCity] = useState(() => {
+    try {
+      return localStorage.getItem('cartora_live_city') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [locating, setLocating] = useState(false);
   const menuRef = useRef(null);
   const notifRef = useRef(null);
   const navigate = useNavigate();
+
+  const detectCurrentLocation = (notify = false) => {
+    if (!navigator.geolocation) {
+      setLiveCity('');
+      try { localStorage.removeItem('cartora_live_city'); } catch {}
+      if (notify) showToast('Location is unavailable — showing India', 'error');
+      return;
+    }
+    if (notify) setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`
+          );
+          const data = await res.json();
+          const addr = data?.address || {};
+          const place =
+            addr.city ||
+            addr.town ||
+            addr.village ||
+            addr.state_district ||
+            addr.county ||
+            addr.state ||
+            '';
+          if (place) {
+            setLiveCity(place);
+            try { localStorage.setItem('cartora_live_city', place); } catch {}
+            if (notify) showToast(`Delivery location updated to ${place}`);
+          } else {
+            setLiveCity('');
+            try { localStorage.removeItem('cartora_live_city'); } catch {}
+          }
+        } catch {
+          if (notify) showToast('Could not fetch city name — showing India', 'error');
+        } finally {
+          if (notify) setLocating(false);
+        }
+      },
+      () => {
+        // Location off or permission denied → fall back cleanly to India
+        setLiveCity('');
+        try { localStorage.removeItem('cartora_live_city'); } catch {}
+        if (notify) {
+          setLocating(false);
+          showToast('Location is off — showing India');
+        }
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+    );
+  };
+
+  useEffect(() => {
+    detectCurrentLocation(false);
+    let permStatus;
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          permStatus = status;
+          status.onchange = () => {
+            if (status.state === 'granted') {
+              detectCurrentLocation(false);
+            } else {
+              setLiveCity('');
+              try { localStorage.removeItem('cartora_live_city'); } catch {}
+            }
+          };
+        })
+        .catch(() => {});
+    }
+    return () => {
+      if (permStatus) permStatus.onchange = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onClickOutside = (e) => {
@@ -104,18 +189,23 @@ const Navbar = () => {
             <span className="w-12 h-0.5 bg-[#f90] rounded-full mt-0.5" />
           </Link>
 
-          {/* Deliver to */}
-          <div className="hidden xl:flex items-center gap-1 px-2 py-1 rounded border border-transparent hover:border-white cursor-default shrink-0">
-            <MapPin className="h-4 w-4 text-white mt-2" />
+          {/* Deliver to — live GPS location (falls back to India if location is off) */}
+          <button
+            type="button"
+            onClick={() => detectCurrentLocation(true)}
+            title="Click to detect current delivery location"
+            className="hidden xl:flex items-center gap-1 px-2 py-1 rounded border border-transparent hover:border-white cursor-pointer shrink-0 text-left"
+          >
+            <MapPin className="h-4 w-4 text-white mt-2 shrink-0" />
             <div className="leading-tight">
               <p className="text-[11px] text-[#ccc]">
                 Deliver to {user?.name ? user.name.split(' ')[0] : 'Customer'}
               </p>
-              <p className="text-xs font-bold text-white">
-                {user?.address?.city || 'India'}
+              <p className="text-xs font-bold text-white truncate max-w-[110px]">
+                {locating ? 'Detecting...' : liveCity || 'India'}
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Search Bar */}
           <form
