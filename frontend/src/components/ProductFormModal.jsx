@@ -23,9 +23,11 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
 
   const [form, setForm] = useState(initialForm);
   const [sizes, setSizes] = useState([]);
+  const [variantStock, setVariantStock] = useState([]);
   const [variantLabel, setVariantLabel] = useState('');
   const [activeVariantType, setActiveVariantType] = useState('');
   const [customSizeInput, setCustomSizeInput] = useState('');
+  const [variantQtyInput, setVariantQtyInput] = useState('1');
   const [customCategory, setCustomCategory] = useState('');
   const [addingCategory, setAddingCategory] = useState(false);
   const [availableCategories, setAvailableCategories] = useState(PRODUCT_CATEGORIES);
@@ -79,10 +81,18 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
           featured: Boolean(product.featured),
         });
         setCustomCategory(isKnownCat ? '' : existingCat);
-        setSizes(Array.isArray(product.sizes) ? product.sizes : []);
+        const existingSizes = Array.isArray(product.sizes) ? product.sizes : [];
+        const existingVS = Array.isArray(product.variantStock) ? product.variantStock : [];
+        setSizes(existingSizes);
+        setVariantStock(
+          existingVS.length > 0
+            ? existingVS
+            : existingSizes.map((sz) => ({ label: sz, stock: 0 }))
+        );
         setVariantLabel('');
         setActiveVariantType('');
         setCustomSizeInput('');
+        setVariantQtyInput('1');
         const existingImgs =
           Array.isArray(product.images) && product.images.length > 0
             ? product.images
@@ -97,9 +107,11 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
         setForm({ ...initialForm, brand: 'Cartora' });
         setCustomCategory('');
         setSizes([]);
+        setVariantStock([]);
         setVariantLabel('');
         setActiveVariantType('');
         setCustomSizeInput('');
+        setVariantQtyInput('1');
         setImageUrls([]);
         setImageFiles([]);
         setPreviewUrl('');
@@ -175,8 +187,16 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
       fd.append('category', finalCategory);
       fd.append('brand', form.brand.trim());
       fd.append('sku', form.sku.trim());
-      fd.append('stock', form.stock);
+      const activeVS = variantStock.filter((v) => sizes.includes(v.label));
+      const hasVariantQty = activeVS.length > 0 && activeVS.some((v) => Number(v.stock) > 0);
+      const totalStock = hasVariantQty
+        ? activeVS.reduce((sum, v) => sum + Math.max(0, Math.floor(Number(v.stock) || 0)), 0)
+        : form.stock;
+      fd.append('stock', String(totalStock));
       fd.append('sizes', JSON.stringify(sizes));
+      if (activeVS.length > 0) {
+        fd.append('variantStock', JSON.stringify(activeVS));
+      }
       fd.append('featured', String(form.featured));
       fd.append('imageUrls', JSON.stringify(finalUrls));
 
@@ -311,11 +331,25 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                 type="number"
                 required
                 min="0"
+                disabled={sizes.length > 0}
+                readOnly={sizes.length > 0}
                 value={form.stock}
-                onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                onChange={(e) => {
+                  if (sizes.length > 0) return;
+                  setForm({ ...form, stock: e.target.value });
+                }}
                 placeholder="25"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-[#e7e4dc] rounded-xl focus:outline-none focus:bg-white focus:border-[#111111]"
+                className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none ${
+                  sizes.length > 0
+                    ? 'bg-gray-100 border-gray-300 text-[#565959] cursor-not-allowed font-bold'
+                    : 'bg-[#faf9f6] border-[#e7e4dc] focus:bg-white focus:border-[#111111]'
+                }`}
               />
+              {sizes.length > 0 && (
+                <p className="text-[11px] text-[#565959] mt-1">
+                  Auto-calculated from variant quantities — edit sizes below.
+                </p>
+              )}
             </div>
           </div>
 
@@ -647,8 +681,8 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
               )}
             </div>
 
-            {/* Step 2: Variant Values (e.g. 5, 7, 9 or M, L, XL) */}
-            <div className="flex gap-2">
+            {/* Step 2: Variant Values + Per-Variant Quantity (e.g. L: 3, XL: 5, XXL: 9 or 5 Litre: 4) */}
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 value={customSizeInput}
@@ -660,17 +694,34 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                     if (!rawVal) return;
                     const entry = activeVariantType
                       ? `${rawVal} ${activeVariantType}`
-                      : rawVal.toUpperCase();
-                    if (!sizes.includes(entry)) setSizes((prev) => [...prev, entry]);
+                      : rawVal;
+                    const qty = Math.max(0, Math.floor(Number(variantQtyInput) || 0));
+                    if (!sizes.some((s) => s.toLowerCase() === entry.toLowerCase())) {
+                      const nextVS = [...variantStock, { label: entry, stock: qty }];
+                      setSizes((prev) => [...prev, entry]);
+                      setVariantStock(nextVS);
+                      const sum = nextVS.reduce((a, b) => a + b.stock, 0);
+                      setForm((prev) => ({ ...prev, stock: String(sum) }));
+                    }
                     setCustomSizeInput('');
+                    setVariantQtyInput('1');
                   }
                 }}
                 placeholder={
                   activeVariantType
-                    ? `Enter value (e.g. 5, 7, 9 → 5 ${activeVariantType})`
-                    : 'Value (e.g. M, XL, 9, 500 ml, 64 GB)'
+                    ? `Value (e.g. 5, 7, 9 → 5 ${activeVariantType})`
+                    : 'Value (e.g. L, XL, XXL, 500 ml)'
                 }
                 className="flex-1 px-3 py-2 text-xs bg-white border border-[#e7e4dc] rounded-lg focus:outline-none focus:border-[#111111]"
+              />
+              <input
+                type="number"
+                min="0"
+                value={variantQtyInput}
+                onChange={(e) => setVariantQtyInput(e.target.value)}
+                placeholder="Qty"
+                title="Stock quantity for this variant"
+                className="sm:w-20 px-3 py-2 text-xs bg-white border border-[#e7e4dc] rounded-lg font-bold text-center focus:outline-none focus:border-[#111111]"
               />
               <button
                 type="button"
@@ -679,9 +730,17 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                   if (!rawVal) return;
                   const entry = activeVariantType
                     ? `${rawVal} ${activeVariantType}`
-                    : rawVal.toUpperCase();
-                  if (!sizes.includes(entry)) setSizes((prev) => [...prev, entry]);
+                    : rawVal;
+                  const qty = Math.max(0, Math.floor(Number(variantQtyInput) || 0));
+                  if (!sizes.some((s) => s.toLowerCase() === entry.toLowerCase())) {
+                    const nextVS = [...variantStock, { label: entry, stock: qty }];
+                    setSizes((prev) => [...prev, entry]);
+                    setVariantStock(nextVS);
+                    const sum = nextVS.reduce((a, b) => a + b.stock, 0);
+                    setForm((prev) => ({ ...prev, stock: String(sum) }));
+                  }
                   setCustomSizeInput('');
+                  setVariantQtyInput('1');
                 }}
                 className="px-4 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
               >
@@ -690,23 +749,76 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
             </div>
 
             {sizes.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {sizes.map((sz) => (
-                  <span
-                    key={sz}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#232f3e] text-[#febd69] text-xs font-bold"
-                  >
-                    {sz}
-                    <button
-                      type="button"
-                      onClick={() => setSizes((prev) => prev.filter((x) => x !== sz))}
-                      className="text-white/80 hover:text-white leading-none"
-                      aria-label={`Remove size ${sz}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  {sizes.map((sz) => {
+                    const vs = variantStock.find((v) => v.label === sz);
+                    const qty = vs ? vs.stock : 0;
+                    const updateQty = (nextQty) => {
+                      const clean = Math.max(0, Math.floor(Number(nextQty) || 0));
+                      const nextVS = variantStock.some((v) => v.label === sz)
+                        ? variantStock.map((v) => (v.label === sz ? { ...v, stock: clean } : v))
+                        : [...variantStock, { label: sz, stock: clean }];
+                      setVariantStock(nextVS);
+                      const sum = nextVS
+                        .filter((v) => sizes.includes(v.label))
+                        .reduce((a, b) => a + b.stock, 0);
+                      setForm((prev) => ({ ...prev, stock: String(sum) }));
+                    };
+                    return (
+                      <div
+                        key={sz}
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-lg bg-[#232f3e] text-[#febd69] text-xs font-bold"
+                      >
+                        <span>{sz}</span>
+                        <div className="inline-flex items-center gap-1 bg-white/15 rounded px-1 py-0.5 ml-1">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(qty - 1)}
+                            className="px-1 text-white hover:text-[#ffd814] leading-none"
+                            aria-label={`Decrease quantity for ${sz}`}
+                          >
+                            -
+                          </button>
+                          <span className="min-w-[18px] text-center text-white text-[11px]">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(qty + 1)}
+                            className="px-1 text-white hover:text-[#ffd814] leading-none"
+                            aria-label={`Increase quantity for ${sz}`}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextSizes = sizes.filter((x) => x !== sz);
+                            const nextVS = variantStock.filter((v) => v.label !== sz);
+                            setSizes(nextSizes);
+                            setVariantStock(nextVS);
+                            const sum = nextVS.reduce((a, b) => a + b.stock, 0);
+                            setForm((prev) => ({ ...prev, stock: String(sum) }));
+                          }}
+                          className="text-white/80 hover:text-rose-300 leading-none ml-0.5"
+                          aria-label={`Remove size ${sz}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#565959]">
+                  Total stock auto-calculated from variants:{' '}
+                  <strong className="text-[#131921]">
+                    {variantStock
+                      .filter((v) => sizes.includes(v.label))
+                      .reduce((a, b) => a + b.stock, 0)}
+                  </strong>
+                </p>
               </div>
             )}
           </div>

@@ -24,7 +24,7 @@ const CATEGORIES = ['All', 'Audio', 'Electronics', 'Apparel', 'Home & Living', '
 
 const Navbar = () => {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
-  const { itemCount, setDrawerOpen } = useCart();
+  const { itemCount, setDrawerOpen, budget, subtotal, openBudgetModal } = useCart();
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [searchCategory, setSearchCategory] = useState('All');
@@ -222,6 +222,29 @@ const Navbar = () => {
                 )}
               </div>
             )}
+
+            {/* Today's Budget Coach (auto-resets on a new day) */}
+            <button
+              type="button"
+              onClick={openBudgetModal}
+              className="hidden sm:flex flex-col items-start px-2.5 py-1 rounded border border-transparent hover:border-white leading-tight cursor-pointer"
+            >
+              <span className="text-[11px] text-[#febd69]">Today&apos;s</span>
+              <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
+                {budget > 0
+                  ? `${formatPrice(Math.max(0, budget - subtotal))} left`
+                  : 'Budget'}
+              </span>
+            </button>
+
+            {/* Real Customer Video Clips Discovery */}
+            <Link
+              to="/looks"
+              className="hidden sm:flex flex-col px-2.5 py-1 rounded border border-transparent hover:border-white leading-tight"
+            >
+              <span className="text-[11px] text-[#febd69]">Real</span>
+              <span className="text-xs sm:text-sm font-bold text-white">Clips</span>
+            </Link>
 
             {/* Returns & Orders */}
             <Link

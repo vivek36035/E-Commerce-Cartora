@@ -16,6 +16,7 @@ import {
   Heart,
   ChevronLeft,
   ChevronRight,
+  TrendingDown,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +25,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import CameraModal from '../components/CameraModal';
+import PriceHistoryChart from '../components/PriceHistoryChart';
 import { formatDate, formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
 const ProductDetailPage = () => {
@@ -37,6 +39,7 @@ const ProductDetailPage = () => {
   const [product, setProduct] = useState(null);
   const [activeImage, setActiveImage] = useState('');
   const [isHoveringGallery, setIsHoveringGallery] = useState(false);
+  const [showPriceHistory, setShowPriceHistory] = useState(false);
   const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -157,7 +160,13 @@ const ProductDetailPage = () => {
   }
 
   const hasDiscount = product.compareAtPrice && product.compareAtPrice > product.price;
-  const outOfStock = product.stock <= 0;
+  const variantStockList = Array.isArray(product.variantStock) ? product.variantStock : [];
+  const selectedVariantObj =
+    selectedSize && variantStockList.length > 0
+      ? variantStockList.find((v) => v.label.toLowerCase() === selectedSize.toLowerCase())
+      : null;
+  const activeStock = selectedVariantObj ? Number(selectedVariantObj.stock) : Number(product.stock || 0);
+  const outOfStock = activeStock <= 0;
 
   // Always compute REAL rating, count, photos & videos from actual customer reviews
   const allReviews = Array.isArray(product.reviews) ? product.reviews : [];
@@ -179,7 +188,8 @@ const ProductDetailPage = () => {
       showToast('Please select a size first', 'error');
       return;
     }
-    addToCart(product, quantity, selectedSize);
+    const added = addToCart({ ...product, stock: activeStock }, quantity, selectedSize);
+    if (!added) return;
     showToast(
       `Added ${quantity} × ${product.name}${selectedSize ? ` (Size ${selectedSize})` : ''} to your bag`
     );
@@ -192,7 +202,8 @@ const ProductDetailPage = () => {
       showToast('Please select a size first', 'error');
       return;
     }
-    addToCart(product, quantity, selectedSize);
+    const added = addToCart({ ...product, stock: activeStock }, quantity, selectedSize);
+    if (!added) return;
     navigate('/checkout');
   };
 
@@ -341,21 +352,44 @@ const ProductDetailPage = () => {
             </div>
           </div>
 
-          <div className="flex items-baseline gap-3 py-4 border-y border-[#e7e4dc]">
-            <span className="text-3xl font-bold text-[#111111]">
-              {formatPrice(product.price)}
-            </span>
-            {hasDiscount && (
-              <>
-                <span className="text-lg text-[#8e8a80] line-through">
-                  {formatPrice(product.compareAtPrice)}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-                  Save {formatPrice(product.compareAtPrice - product.price)}
-                </span>
-              </>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-4 border-y border-[#e7e4dc]">
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl font-bold text-[#111111]">
+                {formatPrice(product.price)}
+              </span>
+              {hasDiscount && (
+                <>
+                  <span className="text-lg text-[#8e8a80] line-through">
+                    {formatPrice(product.compareAtPrice)}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                    Save {formatPrice(product.compareAtPrice - product.price)}
+                  </span>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPriceHistory((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                showPriceHistory
+                  ? 'bg-[#131921] text-[#ffd814] border-[#131921]'
+                  : 'bg-sky-50 text-[#007185] border-[#93c5fd] hover:bg-sky-100'
+              }`}
+            >
+              <TrendingDown className="h-3.5 w-3.5" />
+              {showPriceHistory ? 'Hide Price History' : 'Price History'}
+            </button>
           </div>
+
+          {/* Expandable Honest Price History Sparkline */}
+          {showPriceHistory && (
+            <PriceHistoryChart
+              priceHistory={product.priceHistory}
+              currentPrice={product.price}
+              createdAt={product.createdAt}
+            />
+          )}
 
           <p className="text-sm sm:text-base text-[#524f49] leading-relaxed">
             {product.description}
@@ -377,14 +411,21 @@ const ProductDetailPage = () => {
               <div className="flex flex-wrap gap-2">
                 {product.sizes.map((sz) => {
                   const active = selectedSize === sz;
+                  const vs = variantStockList.find((v) => v.label.toLowerCase() === sz.toLowerCase());
+                  const szOut = vs ? Number(vs.stock) <= 0 : false;
                   return (
                     <button
                       key={sz}
                       type="button"
-                      onClick={() => setSelectedSize(sz)}
+                      onClick={() => {
+                        setSelectedSize(sz);
+                        setQuantity(1);
+                      }}
                       className={`min-w-[48px] px-4 py-2 rounded-lg text-sm font-bold border-2 transition-all ${
                         active
                           ? 'bg-[#232f3e] text-[#febd69] border-[#232f3e] shadow-sm'
+                          : szOut
+                          ? 'bg-gray-100 text-gray-400 border-gray-300 line-through'
                           : 'bg-white text-[#111111] border-[#d5d9d9] hover:border-[#232f3e]'
                       }`}
                     >
@@ -396,13 +437,13 @@ const ProductDetailPage = () => {
             </div>
           )}
 
-          {/* Stock Status */}
+          {/* Stock Status (exact for selected variant!) */}
           <div className="flex items-center gap-2 text-sm font-bold">
             {outOfStock ? (
               <span className="text-rose-700">Out of Stock</span>
-            ) : product.stock <= 5 ? (
-              <span className="text-rose-600">Only {product.stock} left</span>
-            ) : product.stock < 10 ? (
+            ) : activeStock <= 5 ? (
+              <span className="text-rose-600">Only {activeStock} left</span>
+            ) : activeStock < 10 ? (
               <span className="text-amber-700">Only a few left</span>
             ) : (
               <>

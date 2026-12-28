@@ -11,6 +11,7 @@ import {
   deleteProductReview,
   toggleReviewHelpful,
   canReviewProduct,
+  getMediaFeed,
 } from '../controllers/productController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { uploadProductImages, uploadReviewPhotos } from '../middleware/uploadMiddleware.js';
@@ -19,6 +20,7 @@ const router = express.Router();
 
 router.get('/', getProducts);
 router.get('/categories', getCategories);
+router.get('/media-feed', getMediaFeed);
 router.get('/:id/can-review', protect, canReviewProduct);
 router.get('/:id', getProductById);
 

@@ -116,23 +116,53 @@ export const createOrder = async (req, res, next) => {
         throw new Error('Invalid order item or quantity');
       }
 
-      const product = await Product.findOneAndUpdate(
-        { _id: item.productId, stock: { $gte: qty } },
-        { $inc: { stock: -qty } },
-        { new: true }
-      );
-
-      if (!product) {
-        const exists = await Product.findById(item.productId).select('name stock');
-        if (!exists) {
-          res.status(404);
-          throw new Error('One of the products in your cart is no longer available');
-        }
-        res.status(409);
-        throw new Error(`Insufficient stock for "${exists.name}". Only ${exists.stock} left.`);
+      const sizeLabel = item.size ? String(item.size).trim() : '';
+      const existingCheck = await Product.findById(item.productId).select('name stock variantStock');
+      if (!existingCheck) {
+        res.status(404);
+        throw new Error('One of the products in your cart is no longer available');
       }
 
-      decremented.push({ productId: product._id, qty });
+      const matchedVariant =
+        sizeLabel && Array.isArray(existingCheck.variantStock)
+          ? existingCheck.variantStock.find(
+              (v) => v.label.toLowerCase() === sizeLabel.toLowerCase()
+            )
+          : null;
+
+      let product;
+      if (matchedVariant) {
+        product = await Product.findOneAndUpdate(
+          {
+            _id: item.productId,
+            variantStock: {
+              $elemMatch: { label: matchedVariant.label, stock: { $gte: qty } },
+            },
+          },
+          { $inc: { stock: -qty, 'variantStock.$.stock': -qty } },
+          { new: true }
+        );
+        if (!product) {
+          res.status(409);
+          throw new Error(
+            `Insufficient stock for "${existingCheck.name}" (${matchedVariant.label}). Only ${matchedVariant.stock} left.`
+          );
+        }
+        decremented.push({ productId: product._id, qty, variantLabel: matchedVariant.label });
+      } else {
+        product = await Product.findOneAndUpdate(
+          { _id: item.productId, stock: { $gte: qty } },
+          { $inc: { stock: -qty } },
+          { new: true }
+        );
+        if (!product) {
+          res.status(409);
+          throw new Error(
+            `Insufficient stock for "${existingCheck.name}". Only ${existingCheck.stock} left.`
+          );
+        }
+        decremented.push({ productId: product._id, qty, variantLabel: '' });
+      }
 
       validatedItems.push({
         product: product._id,
@@ -140,7 +170,7 @@ export const createOrder = async (req, res, next) => {
         image: product.image,
         price: product.price,
         quantity: qty,
-        size: item.size ? String(item.size).trim() : 'Free Size',
+        size: sizeLabel || 'Free Size',
       });
 
       subtotal += product.price * qty;
@@ -192,8 +222,13 @@ export const createOrder = async (req, res, next) => {
     // Roll back any stock already decremented if order creation failed
     if (decremented.length > 0) {
       await Promise.all(
-        decremented.map(({ productId, qty }) =>
-          Product.findByIdAndUpdate(productId, { $inc: { stock: qty } })
+        decremented.map(({ productId, qty, variantLabel }) =>
+          variantLabel
+            ? Product.findOneAndUpdate(
+                { _id: productId, 'variantStock.label': variantLabel },
+                { $inc: { stock: qty, 'variantStock.$.stock': qty } }
+              )
+            : Product.findByIdAndUpdate(productId, { $inc: { stock: qty } })
         )
       ).catch(() => {});
     }
@@ -265,14 +300,20 @@ export const updateOrderStatus = async (req, res, next) => {
     order.status = status;
     await order.save();
 
-    // Restore product stock automatically when cancelling an active order
+    // Restore product & variant stock automatically when cancelling an active order
     if (prevStatus !== 'Cancelled' && status === 'Cancelled') {
       await Promise.all(
-        (order.items || []).map((item) =>
-          Product.findByIdAndUpdate(item.product, {
-            $inc: { stock: item.quantity },
-          })
-        )
+        (order.items || []).map(async (item) => {
+          const updatedVariant = await Product.findOneAndUpdate(
+            { _id: item.product, 'variantStock.label': item.size },
+            { $inc: { stock: item.quantity, 'variantStock.$.stock': item.quantity } }
+          );
+          if (!updatedVariant) {
+            await Product.findByIdAndUpdate(item.product, {
+              $inc: { stock: item.quantity },
+            });
+          }
+        })
       );
     }
 

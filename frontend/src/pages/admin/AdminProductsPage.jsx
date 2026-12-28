@@ -175,18 +175,38 @@ const AdminProductsPage = () => {
                     <td className="px-4 py-3.5 font-bold text-[#111111] whitespace-nowrap">
                       {formatPrice(product.price)}
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          product.stock === 0
-                            ? 'bg-rose-50 text-rose-700'
-                            : product.stock <= 5
-                            ? 'bg-amber-50 text-amber-800'
-                            : 'bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        {product.stock === 0 ? 'Out of stock' : `${product.stock} units`}
-                      </span>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                            product.stock === 0
+                              ? 'bg-rose-50 text-rose-700'
+                              : product.stock <= 5
+                              ? 'bg-amber-50 text-amber-800'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {product.stock === 0 ? 'Out of stock' : `${product.stock} units`}
+                        </span>
+                        {Array.isArray(product.variantStock) && product.variantStock.length > 0 && (
+                          <div className="flex flex-wrap gap-1 max-w-[200px]">
+                            {product.variantStock.map((vs) => (
+                              <span
+                                key={vs.label}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  vs.stock <= 0
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200 line-through'
+                                    : vs.stock <= 5
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-slate-50 text-[#1F2937] border-gray-200'
+                                }`}
+                              >
+                                {vs.label}: {vs.stock}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5">
                       {product.featured ? (

@@ -13,7 +13,10 @@ const CartDrawer = () => {
     subtotal,
     shippingFee,
     totalAmount,
+    freeShippingThreshold = 1999,
   } = useCart();
+
+  const remainingForFreeShip = Math.max(0, freeShippingThreshold - subtotal);
 
   if (!drawerOpen) return null;
 
@@ -127,7 +130,22 @@ const CartDrawer = () => {
         </div>
 
         {items.length > 0 && (
-          <div className="border-t border-gray-500 px-6 py-5 bg-amber-50 space-y-3">
+          <div className="border-t border-gray-500 px-6 py-4 bg-amber-50 space-y-3">
+            {/* Free Delivery Progress Bar */}
+            {freeShippingThreshold > 0 && (
+              <div className="rounded-xl bg-white border border-amber-200 px-3 py-2 text-[11px]">
+                {remainingForFreeShip > 0 ? (
+                  <p className="text-[#1F2937] font-semibold">
+                    Add <span className="text-emerald-700 font-extrabold">{formatPrice(remainingForFreeShip)}</span> more for <strong>FREE Delivery</strong>
+                  </p>
+                ) : (
+                  <p className="text-emerald-700 font-bold">
+                    ✓ You unlocked FREE Delivery!
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="flex justify-between text-sm text-[#565959]">
               <span>Subtotal</span>
               <span className="font-medium text-[#111111]">{formatPrice(subtotal)}</span>

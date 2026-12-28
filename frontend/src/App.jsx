@@ -21,6 +21,7 @@ const CartPage = lazy(() => import('./pages/CartPage'));
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const LooksPage = lazy(() => import('./pages/LooksPage'));
 
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage'));
@@ -67,6 +68,7 @@ function App() {
               <Route element={<StorefrontLayout />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/shop" element={<ShopPage />} />
+                <Route path="/looks" element={<LooksPage />} />
                 <Route path="/products/:id" element={<ProductDetailPage />} />
                 <Route path="/login" element={<AuthPage initialMode="login" />} />
                 <Route path="/register" element={<AuthPage initialMode="register" />} />

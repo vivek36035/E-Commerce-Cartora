@@ -58,6 +58,18 @@ const productSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    variantStock: {
+      type: [
+        new mongoose.Schema(
+          {
+            label: { type: String, required: true, trim: true },
+            stock: { type: Number, required: true, min: 0, default: 0 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     featured: {
       type: Boolean,
       default: false,
@@ -97,6 +109,18 @@ const productSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+    },
+    priceHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            price: { type: Number, required: true, min: 0 },
+            changedAt: { type: Date, default: Date.now },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
     },
   },
   {

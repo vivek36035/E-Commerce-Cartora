@@ -22,7 +22,8 @@ const ProductCard = memo(({ product }) => {
     e.preventDefault();
     e.stopPropagation();
     if (outOfStock) return;
-    addToCart(product, 1);
+    const added = addToCart(product, 1);
+    if (!added) return;
     showToast(`Added "${product.name}" to your Cart`);
     setDrawerOpen(true);
   };

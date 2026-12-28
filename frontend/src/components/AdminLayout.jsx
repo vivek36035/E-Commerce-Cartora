@@ -29,7 +29,31 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
     const loadAlerts = async () => {
       try {
         const { data } = await api.get('/products?limit=100');
-        const alerts = (data.products || []).filter((p) => (p.stock ?? 0) <= 5);
+        const alerts = [];
+        for (const p of data.products || []) {
+          if (Array.isArray(p.variantStock) && p.variantStock.length > 0) {
+            for (const vs of p.variantStock) {
+              const qty = Number(vs?.stock ?? 0);
+              if (qty <= 5) {
+                alerts.push({
+                  id: `${p._id}-${vs.label}`,
+                  name: p.name,
+                  category: p.category,
+                  variantLabel: vs.label,
+                  stock: qty,
+                });
+              }
+            }
+          } else if ((p.stock ?? 0) <= 5) {
+            alerts.push({
+              id: p._id,
+              name: p.name,
+              category: p.category,
+              variantLabel: '',
+              stock: Number(p.stock ?? 0),
+            });
+          }
+        }
         setLowStockItems(alerts);
       } catch {
         // silent fail for header notification badge
@@ -177,27 +201,34 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
                         All products are well stocked!
                       </p>
                     ) : (
-                      lowStockItems.map((p) => (
+                      lowStockItems.map((item) => (
                         <Link
-                          key={p._id}
+                          key={item.id}
                           to="/admin/products"
                           onClick={() => setNotifOpen(false)}
                           className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-amber-50/70 transition-colors"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-[#111111] truncate">
-                              {p.name}
+                              {item.name}
                             </p>
-                            <p className="text-[11px] text-[#66635c]">{p.category}</p>
+                            <p className="text-[11px] text-[#66635c] flex items-center gap-1.5">
+                              <span>{item.category}</span>
+                              {item.variantLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[10px] font-bold leading-none">
+                                  {item.variantLabel}
+                                </span>
+                              )}
+                            </p>
                           </div>
                           <span
                             className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              p.stock <= 0
+                              item.stock <= 0
                                 ? 'bg-rose-100 text-rose-800'
                                 : 'bg-amber-100 text-amber-900'
                             }`}
                           >
-                            {p.stock <= 0 ? 'Out of Stock' : `${p.stock} left`}
+                            {item.stock <= 0 ? 'Out of Stock' : `${item.stock} left`}
                           </span>
                         </Link>
                       ))

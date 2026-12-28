@@ -72,6 +72,35 @@ const parseSizes = (raw) => {
     });
 };
 
+const parseVariantStock = (raw) => {
+  if (!raw) return [];
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      list = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  const seen = new Set();
+  return list
+    .map((item) => ({
+      label: String(item?.label || '').trim(),
+      stock: Math.max(0, Math.floor(Number(item?.stock) || 0)),
+    }))
+    .filter((item) => {
+      const key = item.label.toLowerCase();
+      if (!item.label || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+};
+
 const buildFlexibleRegex = (str) => {
   const cleaned = str.trim().replace(/[\s\-_]+/g, '');
   if (!cleaned) return new RegExp(escapeRegex(str.trim()), 'i');
@@ -94,6 +123,8 @@ export const getProducts = async (req, res, next) => {
     const {
       search = '',
       category = '',
+      brand = '',
+      size = '',
       featured,
       inStock,
       minPrice,
@@ -103,11 +134,11 @@ export const getProducts = async (req, res, next) => {
       limit = 24,
     } = req.query;
 
-    const filter = {};
+    const baseFilter = {};
 
     if (search.trim()) {
       const rx = buildFlexibleRegex(search);
-      filter.$or = [
+      baseFilter.$or = [
         { name: rx },
         { description: rx },
         { brand: rx },
@@ -117,11 +148,55 @@ export const getProducts = async (req, res, next) => {
     }
 
     if (category && category !== 'All') {
-      filter.category = category;
+      baseFilter.category = category;
     }
 
     if (featured === 'true') {
-      filter.featured = true;
+      baseFilter.featured = true;
+    }
+
+    const filter = { ...baseFilter };
+    const andClauses = [];
+
+    if (brand && String(brand).trim()) {
+      const brandList = String(brand)
+        .split(',')
+        .map((b) => b.trim())
+        .filter(Boolean);
+      if (brandList.length > 0) {
+        andClauses.push({
+          brand: { $in: brandList.map((b) => new RegExp(`^${escapeRegex(b)}$`, 'i')) },
+        });
+      }
+    }
+
+    if (size && String(size).trim()) {
+      const sizeList = String(size)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (sizeList.length > 0) {
+        const sizeRegexes = sizeList.map((s) => new RegExp(`^${escapeRegex(s)}$`, 'i'));
+        // Strict in-stock check: only show products where the selected size actually has stock > 0
+        andClauses.push({
+          $or: [
+            {
+              variantStock: {
+                $elemMatch: { label: { $in: sizeRegexes }, stock: { $gt: 0 } },
+              },
+            },
+            {
+              variantStock: { $size: 0 },
+              sizes: { $in: sizeRegexes },
+              stock: { $gt: 0 },
+            },
+          ],
+        });
+      }
+    }
+
+    if (andClauses.length > 0) {
+      filter.$and = andClauses;
     }
 
     if (inStock === 'true') {
@@ -153,14 +228,34 @@ export const getProducts = async (req, res, next) => {
     const limitNum = Math.min(100, Math.max(1, Number(limit) || 24));
     const skip = (pageNum - 1) * limitNum;
 
-    const [products, total] = await Promise.all([
+    const [products, total, facetDocs] = await Promise.all([
       Product.find(filter).sort(sortOption).skip(skip).limit(limitNum),
       Product.countDocuments(filter),
+      Product.find(baseFilter).select('brand sizes variantStock stock').lean(),
     ]);
+
+    const brandSet = new Set();
+    const sizeSet = new Set();
+    for (const doc of facetDocs) {
+      if (doc.brand && doc.brand.trim()) brandSet.add(doc.brand.trim());
+      if (Array.isArray(doc.variantStock) && doc.variantStock.length > 0) {
+        doc.variantStock.forEach((v) => {
+          if (v?.label && Number(v.stock) > 0) sizeSet.add(v.label.trim());
+        });
+      } else if (Array.isArray(doc.sizes) && Number(doc.stock) > 0) {
+        doc.sizes.forEach((s) => {
+          if (s && s.trim()) sizeSet.add(s.trim());
+        });
+      }
+    }
 
     res.json({
       success: true,
       products,
+      facets: {
+        brands: Array.from(brandSet).sort((a, b) => a.localeCompare(b)),
+        sizes: Array.from(sizeSet).sort((a, b) => a.localeCompare(b)),
+      },
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -272,10 +367,12 @@ export const createProduct = async (req, res, next) => {
       image,
       stock,
       sizes,
+      variantStock,
       featured,
     } = req.body;
 
     const uploadedFiles = collectUploadedFiles(req);
+    const parsedVariants = parseVariantStock(variantStock);
     const uploadedUrls = [];
     for (const file of uploadedFiles) {
       uploadedUrls.push(await resolveUploadedImage(file));
@@ -296,7 +393,10 @@ export const createProduct = async (req, res, next) => {
     }
 
     const parsedPrice = Number(price);
-    const parsedStock = Number(stock);
+    const parsedStock =
+      parsedVariants.length > 0
+        ? parsedVariants.reduce((sum, v) => sum + v.stock, 0)
+        : Number(stock);
     if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
       res.status(400);
       throw new Error('Please provide a valid non-negative price');
@@ -320,9 +420,14 @@ export const createProduct = async (req, res, next) => {
       image: resolvedImage,
       images: mergedImages,
       stock: Math.floor(parsedStock),
-      sizes: parseSizes(sizes),
+      sizes:
+        parsedVariants.length > 0
+          ? parsedVariants.map((v) => v.label)
+          : parseSizes(sizes),
+      variantStock: parsedVariants,
       featured: featured === true || featured === 'true',
       createdBy: req.user._id,
+      priceHistory: [{ price: parsedPrice, changedAt: new Date() }],
     });
 
     res.status(201).json({
@@ -359,12 +464,25 @@ export const updateProduct = async (req, res, next) => {
       image,
       stock,
       sizes,
+      variantStock,
       featured,
     } = req.body;
 
     if (name !== undefined) product.name = String(name).trim();
     if (description !== undefined) product.description = String(description).trim();
-    if (price !== undefined) product.price = Number(price);
+    if (price !== undefined) {
+      const nextPrice = Number(price);
+      if (!Number.isNaN(nextPrice) && nextPrice !== product.price) {
+        if (!Array.isArray(product.priceHistory) || product.priceHistory.length === 0) {
+          product.priceHistory = [{ price: product.price, changedAt: product.createdAt || new Date() }];
+        }
+        product.priceHistory.push({ price: nextPrice, changedAt: new Date() });
+        if (product.priceHistory.length > 60) {
+          product.priceHistory = product.priceHistory.slice(-60);
+        }
+      }
+      product.price = nextPrice;
+    }
     if (compareAtPrice !== undefined) {
       product.compareAtPrice =
         compareAtPrice === '' || compareAtPrice === null ? null : Number(compareAtPrice);
@@ -372,8 +490,20 @@ export const updateProduct = async (req, res, next) => {
     if (category !== undefined) product.category = String(category).trim();
     if (brand !== undefined) product.brand = String(brand).trim();
     if (sku !== undefined) product.sku = String(sku).trim();
-    if (stock !== undefined) product.stock = Math.max(0, Math.floor(Number(stock)));
-    if (sizes !== undefined) product.sizes = parseSizes(sizes);
+    if (variantStock !== undefined) {
+      const parsedVariants = parseVariantStock(variantStock);
+      product.variantStock = parsedVariants;
+      if (parsedVariants.length > 0) {
+        product.sizes = parsedVariants.map((v) => v.label);
+        product.stock = parsedVariants.reduce((sum, v) => sum + v.stock, 0);
+      } else {
+        if (stock !== undefined) product.stock = Math.max(0, Math.floor(Number(stock)));
+        if (sizes !== undefined) product.sizes = parseSizes(sizes);
+      }
+    } else {
+      if (stock !== undefined) product.stock = Math.max(0, Math.floor(Number(stock)));
+      if (sizes !== undefined) product.sizes = parseSizes(sizes);
+    }
     if (featured !== undefined) product.featured = featured === true || featured === 'true';
 
     const uploadedFiles = collectUploadedFiles(req);
@@ -683,6 +813,78 @@ export const toggleReviewHelpful = async (req, res, next) => {
       success: true,
       helpfulCount: review.helpfulVotes.length,
       product: sanitizeProductReviews(product),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get aggregated real customer review videos & photos across all products (name-only privacy)
+// @route   GET /api/products/media-feed
+// @access  Public
+export const getMediaFeed = async (_req, res, next) => {
+  try {
+    const products = await Product.find({
+      $or: [
+        { 'reviews.videos.0': { $exists: true } },
+        { 'reviews.photos.0': { $exists: true } },
+      ],
+    })
+      .select('name price compareAtPrice image category stock reviews')
+      .lean();
+
+    const feed = [];
+    for (const p of products) {
+      for (const r of p.reviews || []) {
+        for (const url of r.videos || []) {
+          feed.push({
+            id: `${p._id}-${r._id}-v-${feed.length}`,
+            type: 'video',
+            url,
+            reviewerName: r.name || 'Verified Buyer',
+            rating: Number(r.rating || 0),
+            comment: r.comment || '',
+            createdAt: r.createdAt,
+            product: {
+              _id: p._id,
+              name: p.name,
+              price: p.price,
+              compareAtPrice: p.compareAtPrice,
+              image: p.image,
+              category: p.category,
+              stock: p.stock,
+            },
+          });
+        }
+        for (const url of r.photos || []) {
+          feed.push({
+            id: `${p._id}-${r._id}-p-${feed.length}`,
+            type: 'photo',
+            url,
+            reviewerName: r.name || 'Verified Buyer',
+            rating: Number(r.rating || 0),
+            comment: r.comment || '',
+            createdAt: r.createdAt,
+            product: {
+              _id: p._id,
+              name: p.name,
+              price: p.price,
+              compareAtPrice: p.compareAtPrice,
+              image: p.image,
+              category: p.category,
+              stock: p.stock,
+            },
+          });
+        }
+      }
+    }
+
+    feed.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    res.json({
+      success: true,
+      count: feed.length,
+      items: feed,
     });
   } catch (error) {
     next(error);
