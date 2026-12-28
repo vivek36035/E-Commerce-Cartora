@@ -23,8 +23,11 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
 
   const [form, setForm] = useState(initialForm);
   const [sizes, setSizes] = useState([]);
+  const [variantLabel, setVariantLabel] = useState('');
+  const [activeVariantType, setActiveVariantType] = useState('');
   const [customSizeInput, setCustomSizeInput] = useState('');
   const [customCategory, setCustomCategory] = useState('');
+  const [addingCategory, setAddingCategory] = useState(false);
   const [availableCategories, setAvailableCategories] = useState(PRODUCT_CATEGORIES);
   const [imageMode, setImageMode] = useState('url'); // 'url' | 'file'
   const [imageFile, setImageFile] = useState(null);
@@ -77,6 +80,8 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
         });
         setCustomCategory(isKnownCat ? '' : existingCat);
         setSizes(Array.isArray(product.sizes) ? product.sizes : []);
+        setVariantLabel('');
+        setActiveVariantType('');
         setCustomSizeInput('');
         const existingImgs =
           Array.isArray(product.images) && product.images.length > 0
@@ -92,6 +97,8 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
         setForm({ ...initialForm, brand: 'Cartora' });
         setCustomCategory('');
         setSizes([]);
+        setVariantLabel('');
+        setActiveVariantType('');
         setCustomSizeInput('');
         setImageUrls([]);
         setImageFiles([]);
@@ -335,14 +342,65 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                 <option value="__custom__">+ Add New Category...</option>
               </select>
               {form.category === '__custom__' && (
-                <input
-                  type="text"
-                  required
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  placeholder="Enter new category name (e.g. Gaming, Beauty)"
-                  className="mt-2 w-full px-3.5 py-2 text-sm bg-white border border-[#111111]/40 rounded-xl focus:outline-none focus:border-[#111111]"
-                />
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="text"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const name = customCategory.trim();
+                        if (!name || addingCategory) return;
+                        setAddingCategory(true);
+                        try {
+                          await api.post('/categories', { name });
+                        } catch {
+                          // If it already exists, still select it in dropdown
+                        } finally {
+                          setAvailableCategories((prev) =>
+                            prev.some((c) => c.toLowerCase() === name.toLowerCase())
+                              ? prev
+                              : [...prev, name]
+                          );
+                          setForm((prev) => ({ ...prev, category: name }));
+                          setCustomCategory('');
+                          setAddingCategory(false);
+                          showToast(`Category "${name}" added to dropdown!`);
+                        }
+                      }
+                    }}
+                    placeholder="Enter new category name (e.g. Gaming, Beauty)"
+                    className="flex-1 px-3.5 py-2 text-sm bg-white border border-[#111111]/40 rounded-xl focus:outline-none focus:border-[#111111]"
+                  />
+                  <button
+                    type="button"
+                    disabled={addingCategory || !customCategory.trim()}
+                    onClick={async () => {
+                      const name = customCategory.trim();
+                      if (!name || addingCategory) return;
+                      setAddingCategory(true);
+                      try {
+                        await api.post('/categories', { name });
+                      } catch {
+                        // If it already exists, still add/select locally
+                      } finally {
+                        setAvailableCategories((prev) =>
+                          prev.some((c) => c.toLowerCase() === name.toLowerCase())
+                            ? prev
+                            : [...prev, name]
+                        );
+                        setForm((prev) => ({ ...prev, category: name }));
+                        setCustomCategory('');
+                        setAddingCategory(false);
+                        showToast(`Category "${name}" added to dropdown!`);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0 disabled:opacity-50"
+                  >
+                    {addingCategory ? 'Adding...' : '+ Add'}
+                  </button>
+                </div>
               )}
             </div>
             <div>
@@ -390,27 +448,53 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
             </div>
 
             {imageMode === 'url' ? (
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddUrl();
-                    }
-                  }}
-                  placeholder="Paste direct image URL and click + Add Image"
-                  className="flex-1 px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-[#e7e4dc] rounded-xl focus:outline-none focus:bg-white focus:border-[#111111]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddUrl}
-                  className="px-4 py-2 rounded-xl bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
-                >
-                  + Add Image
-                </button>
+              <div className="space-y-2.5">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={form.imageUrl}
+                    onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddUrl();
+                      }
+                    }}
+                    placeholder="Paste direct image URL and click + Add Image"
+                    className="flex-1 px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-[#e7e4dc] rounded-xl focus:outline-none focus:bg-white focus:border-[#111111]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddUrl}
+                    className="px-4 py-2 rounded-xl bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
+                  >
+                    + Add Image
+                  </button>
+                </div>
+
+                {/* Live instant preview as soon as a URL is pasted */}
+                {/^https?:\/\//i.test(form.imageUrl.trim()) && (
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl bg-amber-50/60 border border-[#ffd814]">
+                    <div className="h-20 w-20 rounded-xl overflow-hidden bg-white border border-gray-300 shrink-0">
+                      <img
+                        key={form.imageUrl.trim()}
+                        src={resolveImageUrl(form.imageUrl.trim())}
+                        alt="Live URL preview"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = getFallbackImage('Invalid URL');
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#131921]">Live Image Preview</p>
+                      <p className="text-[11px] text-[#565959] mt-0.5">
+                        Looks good? Click <strong>+ Add Image</strong> to add it to this product.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#d8d3c8] rounded-xl p-5 bg-[#faf9f6] hover:border-[#111111] cursor-pointer transition-colors text-center">
@@ -511,6 +595,59 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
               )}
             </div>
 
+            {/* Step 1: Variant Type / Unit (e.g. Liter, Size, Kg, GB) with its own Add button */}
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={variantLabel}
+                  onChange={(e) => setVariantLabel(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const unit = variantLabel.trim();
+                      if (!unit) return;
+                      setActiveVariantType(unit);
+                      setVariantLabel('');
+                    }
+                  }}
+                  placeholder="Variant type / unit (e.g. Liter, Size, Kg, GB)"
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-[#e7e4dc] rounded-lg focus:outline-none focus:border-[#111111]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unit = variantLabel.trim();
+                    if (!unit) return;
+                    setActiveVariantType(unit);
+                    setVariantLabel('');
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#232f3e] hover:bg-[#131921] text-[#febd69] text-xs font-bold shrink-0"
+                >
+                  + Add Type
+                </button>
+              </div>
+              {activeVariantType && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                    Unit / Type: {activeVariantType}
+                    <button
+                      type="button"
+                      onClick={() => setActiveVariantType('')}
+                      className="text-emerald-900 hover:text-rose-700 font-black ml-0.5"
+                      aria-label="Clear variant type"
+                    >
+                      ×
+                    </button>
+                  </span>
+                  <span className="text-[11px] text-[#565959]">
+                    Now add values below (e.g. 5, 7, 9 → saves as 5 {activeVariantType}, 7 {activeVariantType}...)
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Variant Values (e.g. 5, 7, 9 or M, L, XL) */}
             <div className="flex gap-2">
               <input
                 type="text"
@@ -519,21 +656,31 @@ const ProductFormModal = ({ isOpen, onClose, product, onSaved }) => {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    const val = customSizeInput.trim().toUpperCase();
-                    if (!val) return;
-                    if (!sizes.includes(val)) setSizes((prev) => [...prev, val]);
+                    const rawVal = customSizeInput.trim();
+                    if (!rawVal) return;
+                    const entry = activeVariantType
+                      ? `${rawVal} ${activeVariantType}`
+                      : rawVal.toUpperCase();
+                    if (!sizes.includes(entry)) setSizes((prev) => [...prev, entry]);
                     setCustomSizeInput('');
                   }
                 }}
-                placeholder="Type size or variant (e.g. M, XL, 9, 500 ml, 64 GB)"
+                placeholder={
+                  activeVariantType
+                    ? `Enter value (e.g. 5, 7, 9 → 5 ${activeVariantType})`
+                    : 'Value (e.g. M, XL, 9, 500 ml, 64 GB)'
+                }
                 className="flex-1 px-3 py-2 text-xs bg-white border border-[#e7e4dc] rounded-lg focus:outline-none focus:border-[#111111]"
               />
               <button
                 type="button"
                 onClick={() => {
-                  const val = customSizeInput.trim().toUpperCase();
-                  if (!val) return;
-                  if (!sizes.includes(val)) setSizes((prev) => [...prev, val]);
+                  const rawVal = customSizeInput.trim();
+                  if (!rawVal) return;
+                  const entry = activeVariantType
+                    ? `${rawVal} ${activeVariantType}`
+                    : rawVal.toUpperCase();
+                  if (!sizes.includes(entry)) setSizes((prev) => [...prev, entry]);
                   setCustomSizeInput('');
                 }}
                 className="px-4 py-2 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] border border-[#fcd200] text-[#131921] text-xs font-bold shrink-0"
