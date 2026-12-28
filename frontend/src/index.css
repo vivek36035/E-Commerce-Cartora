@@ -126,17 +126,9 @@
     transform: translateY(-1px) scale(0.98);
   }
 
-  /* Luxury Aura-inspired animated dark hero gradient (smooth, GPU-only) */
-  @keyframes auraGradientShift {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-  }
-
+  /* Luxury Aura-inspired dark hero gradient (GPU-friendly static gradient, zero continuous repaint) */
   .aura-hero-bg {
     background: linear-gradient(125deg, #070b14 0%, #101c33 38%, #16325b 68%, #2a2417 100%);
-    background-size: 220% 220%;
-    animation: auraGradientShift 14s ease infinite;
   }
 
   /* Sleek card lift + crisp electric-gold glow on hover */
@@ -225,6 +217,7 @@
   .hot-deals-track {
     display: flex;
     width: max-content;
+    transform: translate3d(0, 0, 0);
     animation: marqueeScrollLeft 26s linear infinite;
   }
 
@@ -270,17 +263,20 @@
     animation-play-state: paused;
   }
 
-  /* Gentle twinkling golden halo for coupon CTA */
+  /* GPU-friendly coupon glow pulse (no animated box-shadow repaint) */
   @keyframes couponGlow {
     0%, 100% {
-      box-shadow: 0 0 12px rgba(255, 216, 20, 0.45), 0 0 24px rgba(245, 158, 11, 0.2);
+      opacity: 0.92;
+      transform: scale(1);
     }
     50% {
-      box-shadow: 0 0 22px rgba(255, 216, 20, 0.85), 0 0 42px rgba(245, 158, 11, 0.45);
+      opacity: 1;
+      transform: scale(1.045);
     }
   }
 
   .animate-coupon-glow {
+    box-shadow: 0 0 18px rgba(255, 216, 20, 0.55), 0 0 32px rgba(245, 158, 11, 0.25);
     animation: couponGlow 2.4s ease-in-out infinite;
   }
 

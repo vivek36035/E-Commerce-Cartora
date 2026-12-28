@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Star, ShoppingCart, Heart } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -5,7 +6,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import { formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
-const ProductCard = ({ product }) => {
+const ProductCard = memo(({ product }) => {
   const { addToCart, setDrawerOpen, freeShippingThreshold = 1999 } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
@@ -36,6 +37,7 @@ const ProductCard = ({ product }) => {
     <Link
       to={`/products/${product._id}`}
       className="aura-card-hover group h-full flex flex-col bg-white border border-[#93c5fd] shadow-sm rounded-xl overflow-hidden"
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '260px 420px' }}
     >
       <div className="relative aspect-square w-full bg-[#f7f7f7] overflow-hidden">
         <img
@@ -174,6 +176,8 @@ const ProductCard = ({ product }) => {
       </div>
     </Link>
   );
-};
+});
+
+ProductCard.displayName = 'ProductCard';
 
 export default ProductCard;

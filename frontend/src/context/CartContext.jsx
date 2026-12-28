@@ -19,13 +19,15 @@ export const CartProvider = ({ children }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [freeShippingThreshold, setFreeShippingThreshold] = useState(1999);
   const [baseShippingFee, setBaseShippingFee] = useState(99);
+  const [storeSettings, setStoreSettings] = useState(null);
 
-  // Fetch live delivery rules from Admin Settings
+  // Fetch live delivery & festival settings once across the entire app
   useEffect(() => {
     const loadSettings = async () => {
       try {
         const { data } = await api.get('/settings');
         if (data?.settings) {
+          setStoreSettings(data.settings);
           setFreeShippingThreshold(Number(data.settings.freeShippingThreshold ?? 1999));
           setBaseShippingFee(Number(data.settings.shippingFee ?? 99));
         }
@@ -138,6 +140,7 @@ export const CartProvider = ({ children }) => {
         subtotal,
         shippingFee,
         freeShippingThreshold,
+        storeSettings,
         totalAmount,
         drawerOpen,
         setDrawerOpen,

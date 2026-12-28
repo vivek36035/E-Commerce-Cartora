@@ -69,7 +69,6 @@ export const PRODUCT_CATEGORIES = [
   'Accessories',
   'Home & Living',
   'Beauty',
-  'Other',
 ];
 
 export const ORDER_STATUS_STYLES = {

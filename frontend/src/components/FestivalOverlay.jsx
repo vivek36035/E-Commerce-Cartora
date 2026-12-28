@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
-import api from '../api/axios';
+import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 
 const FESTIVAL_META = {
@@ -74,6 +74,7 @@ const readCachedFestival = () => {
 const FestivalOverlay = ({ onThemeChange }) => {
   const canvasRef = useRef(null);
   const videoRef = useRef(null);
+  const { storeSettings } = useCart();
   const { showToast } = useToast();
   const cached = readCachedFestival();
   const [loaded, setLoaded] = useState(Boolean(cached));
@@ -85,32 +86,24 @@ const FestivalOverlay = ({ onThemeChange }) => {
   }));
   const [showDealBox, setShowDealBox] = useState(false);
 
+  // Reuse single shared /api/settings fetch from CartContext (zero duplicate request!)
   useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const { data } = await api.get('/settings');
-        const s = data?.settings || {};
-        const nextConfig = {
-          theme: s.festivalTheme || 'none',
-          title: s.festivalTitle || '',
-          coupon: s.festivalCoupon || '',
-          discountPercent: Number(s.festivalDiscountPercent) || 0,
-        };
-        setConfig(nextConfig);
-        try {
-          localStorage.setItem(FESTIVAL_CACHE_KEY, JSON.stringify(nextConfig));
-        } catch {
-          // ignore storage quota errors
-        }
-        onThemeChange?.(nextConfig.theme);
-      } catch {
-        onThemeChange?.(cached?.theme || 'none');
-      } finally {
-        setLoaded(true);
-      }
+    if (!storeSettings) return;
+    const nextConfig = {
+      theme: storeSettings.festivalTheme || 'none',
+      title: storeSettings.festivalTitle || '',
+      coupon: storeSettings.festivalCoupon || '',
+      discountPercent: Number(storeSettings.festivalDiscountPercent) || 0,
     };
-    loadSettings();
-  }, [onThemeChange]);
+    setConfig(nextConfig);
+    try {
+      localStorage.setItem(FESTIVAL_CACHE_KEY, JSON.stringify(nextConfig));
+    } catch {
+      // ignore storage quota errors
+    }
+    onThemeChange?.(nextConfig.theme);
+    setLoaded(true);
+  }, [storeSettings, onThemeChange]);
 
   const activeTheme = config.theme;
   const meta = loaded ? FESTIVAL_META[activeTheme] || null : null;
@@ -556,16 +549,26 @@ const FestivalOverlay = ({ onThemeChange }) => {
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
-        if (isVisible) startLoop();
-        else stopLoop();
+        if (isVisible) {
+          startLoop();
+          videoRef.current?.play().catch(() => {});
+        } else {
+          stopLoop();
+          videoRef.current?.pause();
+        }
       },
       { threshold: 0.01 }
     );
     observer.observe(canvas);
 
     const handleVisibility = () => {
-      if (document.hidden) stopLoop();
-      else startLoop();
+      if (document.hidden) {
+        stopLoop();
+        videoRef.current?.pause();
+      } else if (isVisible) {
+        startLoop();
+        videoRef.current?.play().catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
 

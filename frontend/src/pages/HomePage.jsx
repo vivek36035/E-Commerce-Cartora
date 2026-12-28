@@ -1,14 +1,84 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Truck, RotateCcw, Zap, Headphones, Star } from 'lucide-react';
 import api from '../api/axios';
-import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useToast } from '../context/ToastContext';
 import { formatPrice, resolveImageUrl, getFallbackImage } from '../utils/format';
 import ProductCard from '../components/ProductCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import FestivalOverlay from '../components/FestivalOverlay';
+
+// Isolated component so its 3s interval NEVER re-renders HomePage or the 50+ ProductCards
+const HotDealsSpotlight = memo(({ products }) => {
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    if (products.length <= 1) return;
+    const id = setInterval(() => {
+      setIdx((prev) => (prev + 1) % products.length);
+    }, 3000);
+    return () => clearInterval(id);
+  }, [products.length]);
+
+  const activeDeal = products.length > 0 ? products[idx % products.length] : null;
+  if (!activeDeal) return null;
+
+  return (
+    <div className="hidden lg:flex pointer-events-none absolute inset-0 z-20 items-center justify-center lg:pl-20 xl:pl-28 px-4">
+      <div
+        key={activeDeal._id}
+        className="animate-spotlight-card pointer-events-auto flex flex-col items-center gap-2.5"
+      >
+        <span className="inline-flex items-center px-4 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-widest shadow-[0_0_18px_rgba(220,38,38,0.65)] animate-pulse">
+          Hot Deals
+        </span>
+        <Link
+          to={`/products/${activeDeal._id}`}
+          className="w-72 rounded-3xl bg-[#0b1324]/92 border-2 border-[#ffd814]/80 p-4 shadow-[0_0_40px_rgba(255,216,20,0.32)] hover:border-[#ffd814] transition-colors text-white"
+        >
+          <div className="relative h-48 w-full rounded-2xl overflow-hidden bg-white mb-3">
+            <img
+              src={resolveImageUrl(activeDeal.image)}
+              alt={activeDeal.name}
+              loading="lazy"
+              decoding="async"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = getFallbackImage(activeDeal.category);
+              }}
+              className="w-full h-full object-cover"
+            />
+            {activeDeal.discountPct > 0 && (
+              <span className="absolute top-2.5 right-2.5 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-black shadow-lg uppercase tracking-wide">
+                {activeDeal.discountPct}% OFF
+              </span>
+            )}
+          </div>
+          <p className="text-sm font-extrabold text-white truncate">{activeDeal.name}</p>
+          <div className="flex items-center justify-between gap-2 mt-1.5">
+            <div className="flex items-baseline gap-2">
+              <span className="text-lg font-extrabold text-[#ffd814]">
+                {formatPrice(activeDeal.price)}
+              </span>
+              {activeDeal.mrp > Number(activeDeal.price) && (
+                <span className="text-xs text-slate-400 line-through">
+                  {formatPrice(activeDeal.mrp)}
+                </span>
+              )}
+            </div>
+            {activeDeal.discountPct > 0 && (
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[11px] font-bold">
+                Save {activeDeal.discountPct}%
+              </span>
+            )}
+          </div>
+        </Link>
+      </div>
+    </div>
+  );
+});
+
+HotDealsSpotlight.displayName = 'HotDealsSpotlight';
 
 const CATEGORY_CARDS = [
   {
@@ -72,10 +142,7 @@ const HERO_COPY = {
 };
 
 const HomePage = () => {
-  const { isAuthenticated, isAdmin, user, adminLogin } = useAuth();
   const { freeShippingThreshold = 1999 } = useCart();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
   const [featured, setFeatured] = useState([]);
   const [latest, setLatest] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -91,26 +158,6 @@ const HomePage = () => {
     }
     return null;
   });
-  const [spotlightIdx, setSpotlightIdx] = useState(0);
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminError, setAdminError] = useState('');
-  const [adminSubmitting, setAdminSubmitting] = useState(false);
-
-  const handleAdminBoxLogin = async (e) => {
-    e.preventDefault();
-    setAdminError('');
-    setAdminSubmitting(true);
-    try {
-      const loggedIn = await adminLogin(adminEmail, adminPassword);
-      showToast(`Signed in as Admin (${loggedIn.name})`);
-      navigate('/admin', { replace: true });
-    } catch (err) {
-      setAdminError(err.message);
-    } finally {
-      setAdminSubmitting(false);
-    }
-  };
 
   useEffect(() => {
     const loadHome = async () => {
@@ -130,8 +177,8 @@ const HomePage = () => {
     loadHome();
   }, []);
 
-  // Automatically pick top-discount products (updates live whenever Admin adds a new top-off product!)
-  const topDealProducts = (() => {
+  // Memoized top-discount list (never recomputed while scrolling)
+  const topDealProducts = useMemo(() => {
     const map = new Map();
     [...featured, ...latest].forEach((p) => {
       if (p?._id) map.set(p._id, p);
@@ -147,20 +194,22 @@ const HomePage = () => {
       .filter((p) => p.discountPct > 0)
       .sort((a, b) => b.discountPct - a.discountPct);
     return discounted.length > 0 ? discounted.slice(0, 12) : all.slice(0, 6);
-  })();
+  }, [featured, latest]);
 
-  useEffect(() => {
-    if (festivalTheme !== 'none' || topDealProducts.length <= 1) return;
-    const id = setInterval(() => {
-      setSpotlightIdx((prev) => (prev + 1) % topDealProducts.length);
-    }, 3000);
-    return () => clearInterval(id);
-  }, [festivalTheme, topDealProducts.length]);
-
-  const activeDeal =
-    topDealProducts.length > 0
-      ? topDealProducts[spotlightIdx % topDealProducts.length]
-      : null;
+  const hotDeals = useMemo(() => {
+    const discountDeals = latest.filter(
+      (p) =>
+        p.compareAtPrice &&
+        p.compareAtPrice > p.price &&
+        ((p.compareAtPrice - p.price) / p.compareAtPrice) * 100 >= 40
+    );
+    const seen = new Set();
+    return [...discountDeals, ...featured].filter((p) => {
+      if (seen.has(p._id)) return false;
+      seen.add(p._id);
+      return true;
+    });
+  }, [latest, featured]);
 
   return (
     <div className="bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] pb-12 overflow-x-clip">
@@ -201,58 +250,8 @@ const HomePage = () => {
                 </div>
               </div>
 
-            {/* Center-Right 3s slowly-appearing / slowly-disappearing Hot Deals Product Spotlight */}
-            {festivalTheme === 'none' && activeDeal && (
-              <div className="hidden lg:flex pointer-events-none absolute inset-0 z-20 items-center justify-center lg:pl-20 xl:pl-28 px-4">
-                <div
-                  key={activeDeal._id}
-                  className="animate-spotlight-card pointer-events-auto flex flex-col items-center gap-2.5"
-                >
-                  <span className="inline-flex items-center px-4 py-1 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-widest shadow-[0_0_18px_rgba(220,38,38,0.65)] animate-pulse">
-                    Hot Deals
-                  </span>
-                  <Link
-                    to={`/products/${activeDeal._id}`}
-                    className="w-72 rounded-3xl bg-[#0b1324]/92 border-2 border-[#ffd814]/80 p-4 shadow-[0_0_40px_rgba(255,216,20,0.32)] hover:border-[#ffd814] transition-colors text-white"
-                  >
-                    <div className="relative h-48 w-full rounded-2xl overflow-hidden bg-white mb-3">
-                      <img
-                        src={resolveImageUrl(activeDeal.image)}
-                        alt={activeDeal.name}
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = getFallbackImage(activeDeal.category);
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                      {activeDeal.discountPct > 0 && (
-                        <span className="absolute top-2.5 right-2.5 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-black shadow-lg uppercase tracking-wide">
-                          {activeDeal.discountPct}% OFF
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm font-extrabold text-white truncate">{activeDeal.name}</p>
-                    <div className="flex items-center justify-between gap-2 mt-1.5">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-lg font-extrabold text-[#ffd814]">
-                          {formatPrice(activeDeal.price)}
-                        </span>
-                        {activeDeal.mrp > Number(activeDeal.price) && (
-                          <span className="text-xs text-slate-400 line-through">
-                            {formatPrice(activeDeal.mrp)}
-                          </span>
-                        )}
-                      </div>
-                      {activeDeal.discountPct > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[11px] font-bold">
-                          Save {activeDeal.discountPct}%
-                        </span>
-                      )}
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            )}
+            {/* Isolated 3s Hot Deals Product Spotlight */}
+            {festivalTheme === 'none' && <HotDealsSpotlight products={topDealProducts} />}
 
             {festivalTheme === 'none' && (
               <div className="hidden lg:flex items-center gap-6 shrink-0 mr-4">
@@ -333,49 +332,34 @@ const HomePage = () => {
         </div>
       </section>
 
-      {/* Auto-scrolling Hot Deals Marquee — automatically includes ALL 40%+ off & featured products */}
-      {!loading && (() => {
-        const discountDeals = latest.filter(
-          (p) =>
-            p.compareAtPrice &&
-            p.compareAtPrice > p.price &&
-            ((p.compareAtPrice - p.price) / p.compareAtPrice) * 100 >= 40
-        );
-        const seen = new Set();
-        const hotDeals = [...discountDeals, ...featured].filter((p) => {
-          if (seen.has(p._id)) return false;
-          seen.add(p._id);
-          return true;
-        });
-        if (hotDeals.length === 0) return null;
-        return (
-          <section className="w-full px-3 sm:px-5 mt-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg sm:text-xl font-extrabold text-[#131921] flex items-center gap-2">
-                Hot Deals
-              </h2>
-              <Link
-                to="/shop?sort=price_asc"
-                className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#c45500] hover:underline"
-              >
-                See all →
-              </Link>
+      {/* Auto-scrolling Hot Deals Marquee — memoized list */}
+      {!loading && hotDeals.length > 0 && (
+        <section className="w-full px-3 sm:px-5 mt-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg sm:text-xl font-extrabold text-[#131921] flex items-center gap-2">
+              Hot Deals
+            </h2>
+            <Link
+              to="/shop?sort=price_asc"
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#c45500] hover:underline"
+            >
+              See all →
+            </Link>
+          </div>
+          <div className="hot-deals-wrapper w-full overflow-hidden">
+            <div className="hot-deals-track items-stretch gap-4 py-1">
+              {[...hotDeals, ...hotDeals].map((product, idx) => (
+                <div
+                  key={`${product._id}-${idx}`}
+                  className="w-[220px] sm:w-[250px] shrink-0 flex flex-col"
+                >
+                  <ProductCard product={product} />
+                </div>
+              ))}
             </div>
-            <div className="hot-deals-wrapper w-full overflow-hidden">
-              <div className="hot-deals-track items-stretch gap-4 py-1">
-                {[...hotDeals, ...hotDeals].map((product, idx) => (
-                  <div
-                    key={`${product._id}-${idx}`}
-                    className="w-[220px] sm:w-[250px] shrink-0 flex flex-col"
-                  >
-                    <ProductCard product={product} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-        );
-      })()}
+          </div>
+        </section>
+      )}
 
       {/* Main Content Sections — full width, no empty side space */}
       <div className="w-full px-3 sm:px-5 mt-8 space-y-6">
