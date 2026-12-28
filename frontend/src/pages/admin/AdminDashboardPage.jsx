@@ -7,7 +7,6 @@ import {
   ShoppingCart,
   Plus,
   ArrowRight,
-  AlertTriangle,
   BarChart3,
   X,
 } from 'lucide-react';
@@ -140,23 +139,6 @@ const AdminDashboardPage = () => {
               );
             })}
           </div>
-
-          {stats?.lowStockCount > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 border border-amber-200 px-5 py-4">
-              <div className="flex items-center gap-3">
-                <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0" />
-                <p className="text-sm font-medium text-amber-900">
-                  <strong>{stats.lowStockCount}</strong> product(s) are running low on stock (5 or fewer units left).
-                </p>
-              </div>
-              <Link
-                to="/admin/products"
-                className="text-xs font-bold text-amber-900 underline"
-              >
-                Manage Inventory
-              </Link>
-            </div>
-          )}
 
           {/* Two Column Lists */}
           <div className="grid lg:grid-cols-12 gap-6">

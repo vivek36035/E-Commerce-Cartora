@@ -320,6 +320,41 @@ const FestivalOverlay = ({ onThemeChange }) => {
       ],
     }));
 
+    // ─── CUSTOM FESTIVALS: floating glowing sky lanterns + golden confetti + toran lights ───
+    const lanterns = Array.from({ length: 11 }, (_, i) => ({
+      x: (i + 0.5) * (width / 11) + (Math.random() - 0.5) * 60,
+      y: Math.random() * height,
+      scale: 0.55 + Math.random() * 0.65,
+      vy: -(0.38 + Math.random() * 0.42),
+      sway: 0.4 + Math.random() * 0.5,
+      phase: Math.random() * Math.PI * 2,
+      hue: [28, 36, 44, 18][i % 4],
+    }));
+
+    const confetti = Array.from({ length: 28 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      w: Math.random() * 6 + 4,
+      h: Math.random() * 3 + 2,
+      vy: 0.55 + Math.random() * 0.65,
+      vx: (Math.random() - 0.5) * 0.5,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.06,
+      flip: Math.random() * Math.PI * 2,
+      vflip: 0.04 + Math.random() * 0.05,
+      color: ['#ffd814', '#f97316', '#f43f5e', '#fde68a', '#fb923c', '#34d399'][
+        Math.floor(Math.random() * 6)
+      ],
+    }));
+
+    const toranPalette = ['#ffd814', '#fb923c', '#f43f5e', '#4ade80', '#fde047'];
+    const toranCount = Math.max(12, Math.floor(width / 82));
+    const toranBulbs = Array.from({ length: toranCount }, (_, i) => ({
+      t: i / Math.max(1, toranCount - 1),
+      color: toranPalette[i % toranPalette.length],
+      phase: Math.random() * Math.PI * 2,
+    }));
+
     const draw = () => {
       time += 0.016;
       ctx.clearRect(0, 0, width, height);
@@ -528,7 +563,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
           ctx.fill();
           ctx.restore();
         }
-      } else if (activeTheme === 'holi' || customMatch) {
+      } else if (activeTheme === 'holi') {
         for (const c of clouds) {
           c.x += c.vx + Math.sin(time * 0.5 + c.phase) * 0.25;
           c.y += c.vy;
@@ -545,6 +580,157 @@ const FestivalOverlay = ({ onThemeChange }) => {
           ctx.arc(c.x, c.y, c.r * pulse, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (customMatch) {
+        // 1. Graceful diagonal golden shimmer wave sweeping slowly across the banner
+        const sweepX = ((time * 0.14) % 1.8 - 0.4) * width;
+        const sheen = ctx.createLinearGradient(sweepX - 180, 0, sweepX + 180, height * 0.7);
+        sheen.addColorStop(0, 'rgba(255, 216, 20, 0)');
+        sheen.addColorStop(0.5, 'rgba(255, 224, 130, 0.12)');
+        sheen.addColorStop(1, 'rgba(255, 216, 20, 0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Floating glowing sky lanterns (Akash Diya / Kandeel) rising with soft sway
+        for (const l of lanterns) {
+          l.y += l.vy;
+          l.x += Math.sin(time * l.sway + l.phase) * 0.45;
+          if (l.y < -70) {
+            l.y = height + 50;
+            l.x = Math.random() * width;
+          }
+          const lw = 20 * l.scale;
+          const lh = 28 * l.scale;
+          const flicker = 0.85 + 0.15 * Math.sin(time * 5.2 + l.phase);
+
+          ctx.save();
+          ctx.translate(l.x, l.y);
+          ctx.rotate(Math.sin(time * l.sway + l.phase) * 0.08);
+
+          // Soft ambient lantern halo
+          const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, lh * 1.9);
+          halo.addColorStop(0, `hsla(${l.hue}, 100%, 72%, ${0.34 * flicker})`);
+          halo.addColorStop(1, 'rgba(255, 160, 0, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, lh * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Glowing paper lantern body
+          const body = ctx.createLinearGradient(0, -lh / 2, 0, lh / 2);
+          body.addColorStop(0, `hsla(${l.hue + 14}, 100%, 62%, 0.78)`);
+          body.addColorStop(0.55, `hsla(${l.hue}, 100%, 54%, 0.85)`);
+          body.addColorStop(1, `hsla(${l.hue + 22}, 100%, 84%, ${0.95 * flicker})`);
+          ctx.fillStyle = body;
+          ctx.beginPath();
+          ctx.moveTo(-lw * 0.38, -lh / 2);
+          ctx.quadraticCurveTo(-lw * 0.65, 0, -lw * 0.32, lh / 2);
+          ctx.lineTo(lw * 0.32, lh / 2);
+          ctx.quadraticCurveTo(lw * 0.65, 0, lw * 0.38, -lh / 2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Bright inner flame core
+          ctx.fillStyle = `rgba(255, 251, 235, ${0.9 * flicker})`;
+          ctx.beginPath();
+          ctx.arc(0, lh * 0.16, lw * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 3. Drifting saffron, marigold & rose petals
+        for (const p of petals) {
+          p.x += p.vx + Math.sin(time * 0.9 + p.phase) * 0.55;
+          p.y += p.vy * 0.78;
+          p.rot += p.vrot;
+          if (p.y > height + 15) {
+            p.y = -15;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -15) p.x = width + 15;
+          if (p.x > width + 15) p.x = -15;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = p.alpha * 0.9;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 4. Fluttering 3D-tumbling metallic festive confetti
+        for (const c of confetti) {
+          c.x += c.vx + Math.sin(time * 1.3 + c.flip) * 0.35;
+          c.y += c.vy;
+          c.rot += c.vrot;
+          c.flip += c.vflip;
+          if (c.y > height + 12) {
+            c.y = -12;
+            c.x = Math.random() * width;
+          }
+          const scaleY = Math.cos(c.flip);
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.scale(1, Math.max(0.18, Math.abs(scaleY)));
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          ctx.restore();
+        }
+
+        // 5. Rising warm golden bokeh fairy dust
+        for (const e of embers) {
+          e.x += e.vx * 0.6 + Math.sin(time * 0.8 + e.phase) * 0.35;
+          e.y += e.vy * 0.65;
+          if (e.y < -12) {
+            e.y = height + 12;
+            e.x = Math.random() * width;
+          }
+          const twinkle = 0.55 + 0.45 * Math.sin(time * 3 + e.phase);
+          const grad = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.r * 3.6);
+          grad.addColorStop(0, `hsla(${e.hue}, 100%, 80%, ${e.alpha * twinkle * 0.85})`);
+          grad.addColorStop(1, 'rgba(255,190,40,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r * 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 6. Draped top festive string lights / glowing toran garland
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 216, 120, 0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const t = i / 48;
+          const x = t * width;
+          const swag = Math.sin(t * Math.PI * 4);
+          const y = 8 + Math.abs(swag) * 20;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        for (const b of toranBulbs) {
+          const x = b.t * width;
+          const y = 8 + Math.abs(Math.sin(b.t * Math.PI * 4)) * 20;
+          const glow = 0.6 + 0.4 * Math.sin(time * 3.4 + b.phase);
+          const g = ctx.createRadialGradient(x, y, 0, x, y, 13 * glow);
+          g.addColorStop(0, b.color);
+          g.addColorStop(1, 'rgba(255, 216, 20, 0)');
+          ctx.globalAlpha = 0.85 * glow;
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, 13 * glow, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath();
+          ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       rafId = requestAnimationFrame(draw);
@@ -650,7 +836,7 @@ const FestivalOverlay = ({ onThemeChange }) => {
           <img
             src={meta.backdrop}
             alt={meta.label}
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-center animate-banner-kenburns"
           />
           <div
             className={`absolute inset-0 ${
@@ -689,7 +875,9 @@ const FestivalOverlay = ({ onThemeChange }) => {
               ? 'items-end justify-end pb-6 lg:pb-8 lg:pr-14 xl:pr-20'
               : activeTheme === 'diwali'
               ? 'items-start justify-center pt-12 lg:pt-16 lg:pr-56 xl:pr-64'
-              : 'items-start justify-center pt-12 lg:pt-16'
+              : activeTheme === 'christmas'
+              ? 'items-start justify-center pt-12 lg:pt-16'
+              : 'items-start justify-center pt-12 lg:pt-16 lg:pr-52 xl:pr-64'
           }`}
         >
           <div

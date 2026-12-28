@@ -155,6 +155,18 @@
     animation: gentleFloat 5s ease-in-out infinite;
   }
 
+  /* Gentle GPU-only slow Ken Burns pan/zoom for static festival banner images */
+  @keyframes bannerKenBurns {
+    0% { transform: scale(1.0) translate3d(0, 0, 0); }
+    50% { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
+    100% { transform: scale(1.0) translate3d(0, 0, 0); }
+  }
+
+  .animate-banner-kenburns {
+    animation: bannerKenBurns 18s ease-in-out infinite;
+    will-change: transform;
+  }
+
   /* Luxury counter-rotating orbital rings for Simple hero showcase */
   @keyframes orbitSpin {
     from { transform: rotate(0deg); }

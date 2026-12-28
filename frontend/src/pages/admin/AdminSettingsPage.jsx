@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Truck, Tag, Plus, Trash2, Save, ToggleLeft, ToggleRight, Sparkles } from 'lucide-react';
+import { Truck, Tag, Plus, Trash2, Save, ToggleLeft, ToggleRight, Sparkles, Upload, Link2, X } from 'lucide-react';
 import AdminLayout from '../../components/AdminLayout';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import api from '../../api/axios';
 import { useToast } from '../../context/ToastContext';
+import { useCart } from '../../context/CartContext';
 import { formatPrice } from '../../utils/format';
 
 const AdminSettingsPage = () => {
   const { showToast } = useToast();
+  const { updateStoreSettings, refreshStoreSettings } = useCart();
   const [loading, setLoading] = useState(true);
 
   // Delivery Settings
@@ -37,6 +39,9 @@ const AdminSettingsPage = () => {
   const [showAddFestival, setShowAddFestival] = useState(false);
   const [newFestivalName, setNewFestivalName] = useState('');
   const [newFestivalMedia, setNewFestivalMedia] = useState('');
+  const [festivalMediaMode, setFestivalMediaMode] = useState('url');
+  const [festivalMediaFile, setFestivalMediaFile] = useState(null);
+  const [festivalMediaPreview, setFestivalMediaPreview] = useState('');
   const [addingFestival, setAddingFestival] = useState(false);
 
   // Coupons
@@ -88,10 +93,11 @@ const AdminSettingsPage = () => {
     e.preventDefault();
     setSavingSettings(true);
     try {
-      await api.put('/settings', {
+      const { data } = await api.put('/settings', {
         freeShippingThreshold: Number(freeThreshold),
         shippingFee: Number(shippingFee),
       });
+      if (data?.settings) updateStoreSettings(data.settings);
       setSavedDelivery({
         freeThreshold: Number(freeThreshold),
         shippingFee: Number(shippingFee),
@@ -117,7 +123,12 @@ const AdminSettingsPage = () => {
           ? 0
           : Math.min(100, Math.max(0, Number(festivalDiscountPercent) || 0)),
       };
-      await api.put('/settings', payload);
+      const { data } = await api.put('/settings', payload);
+      if (data?.settings) {
+        updateStoreSettings(data.settings);
+      } else {
+        refreshStoreSettings();
+      }
       setSavedFestival({
         theme: payload.festivalTheme,
         title: payload.festivalTitle,
@@ -130,20 +141,6 @@ const AdminSettingsPage = () => {
         setCoupons(cpnRes.data.coupons || []);
       } catch {
         // ignore refresh error
-      }
-      try {
-        localStorage.setItem(
-          'cartora_festival_settings',
-          JSON.stringify({
-            theme: payload.festivalTheme,
-            title: payload.festivalTitle,
-            coupon: payload.festivalCoupon,
-            discountPercent: payload.festivalDiscountPercent,
-            customFestivals,
-          })
-        );
-      } catch {
-        // ignore storage quota errors
       }
       showToast('Festival animation & offer updated on Home Page!');
     } catch (err) {
@@ -186,19 +183,57 @@ const AdminSettingsPage = () => {
     }
   };
 
+  const clearFestivalMediaFile = () => {
+    if (festivalMediaPreview && festivalMediaPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(festivalMediaPreview);
+    }
+    setFestivalMediaFile(null);
+    setFestivalMediaPreview('');
+  };
+
+  const handleFestivalFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (festivalMediaPreview && festivalMediaPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(festivalMediaPreview);
+    }
+    setFestivalMediaFile(file);
+    setFestivalMediaPreview(URL.createObjectURL(file));
+  };
+
+  const isVideoMedia = (url = '', file = null) => {
+    if (file && file.type) return file.type.startsWith('video/');
+    return /\.(mp4|webm|mov)(\?.*)?$/i.test(url);
+  };
+
   const handleAddCustomFestival = async (e) => {
     e.preventDefault();
     if (!newFestivalName.trim()) return;
     setAddingFestival(true);
     try {
-      const { data } = await api.post('/settings/festivals', {
-        name: newFestivalName.trim(),
-        mediaUrl: newFestivalMedia.trim(),
-      });
-      setCustomFestivals(data.customFestivals || []);
+      let response;
+      if (festivalMediaMode === 'file' && festivalMediaFile) {
+        const formData = new FormData();
+        formData.append('name', newFestivalName.trim());
+        formData.append('media', festivalMediaFile);
+        response = await api.post('/settings/festivals', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      } else {
+        response = await api.post('/settings/festivals', {
+          name: newFestivalName.trim(),
+          mediaUrl: newFestivalMedia.trim(),
+        });
+      }
+      const { data } = response;
+      const updatedList = data.customFestivals || [];
+      setCustomFestivals(updatedList);
       setFestivalTheme(data.festival.key);
+      await refreshStoreSettings();
       setNewFestivalName('');
       setNewFestivalMedia('');
+      clearFestivalMediaFile();
+      setFestivalMediaMode('url');
       setShowAddFestival(false);
       showToast(data.message);
     } catch (err) {
@@ -212,11 +247,13 @@ const AdminSettingsPage = () => {
     if (!window.confirm(`Delete custom festival "${fest.name}"?`)) return;
     try {
       const { data } = await api.delete(`/settings/festivals/${fest.key}`);
-      setCustomFestivals(data.customFestivals || []);
+      const updatedList = data.customFestivals || [];
+      setCustomFestivals(updatedList);
       if (festivalTheme === fest.key) {
         setFestivalTheme('none');
         setSavedFestival({ theme: 'none', title: '', coupon: '', discountPercent: 0 });
       }
+      await refreshStoreSettings();
       showToast(data.message);
     } catch (err) {
       showToast(err.message, 'error');
@@ -403,42 +440,132 @@ const AdminSettingsPage = () => {
               {showAddFestival && (
                 <form
                   onSubmit={handleAddCustomFestival}
-                  className="grid sm:grid-cols-12 gap-3 items-end p-4 rounded-xl bg-white border border-gray-300"
+                  className="space-y-3 p-4 rounded-xl bg-white border border-gray-300"
                 >
-                  <div className="sm:col-span-4">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959] mb-1">
-                      Festival Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={newFestivalName}
-                      onChange={(e) => setNewFestivalName(e.target.value)}
-                      placeholder="e.g. Gudi Padwa, Eid, Navratri"
-                      className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
-                    />
+                  <div className="grid sm:grid-cols-12 gap-3 items-end">
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959] mb-1">
+                        Festival Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newFestivalName}
+                        onChange={(e) => setNewFestivalName(e.target.value)}
+                        placeholder="e.g. Gudi Padwa, Eid, Navratri"
+                        className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
+                      />
+                    </div>
+                    <div className="sm:col-span-6">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959]">
+                          Banner Image / Video (Optional)
+                        </label>
+                        <div className="inline-flex rounded-md border border-gray-300 overflow-hidden text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setFestivalMediaMode('url')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 transition ${
+                              festivalMediaMode === 'url'
+                                ? 'bg-[#232f3e] text-[#ffd814]'
+                                : 'bg-white text-[#565959] hover:bg-gray-50'
+                            }`}
+                          >
+                            <Link2 className="h-3 w-3" />
+                            Paste URL
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFestivalMediaMode('file')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 transition ${
+                              festivalMediaMode === 'file'
+                                ? 'bg-[#232f3e] text-[#ffd814]'
+                                : 'bg-white text-[#565959] hover:bg-gray-50'
+                            }`}
+                          >
+                            <Upload className="h-3 w-3" />
+                            Upload File
+                          </button>
+                        </div>
+                      </div>
+
+                      {festivalMediaMode === 'url' ? (
+                        <input
+                          type="text"
+                          value={newFestivalMedia}
+                          onChange={(e) => setNewFestivalMedia(e.target.value)}
+                          placeholder="https://... (.mp4, .webm, .jpg, .png, or leave blank for festive lights)"
+                          className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
+                        />
+                      ) : (
+                        <label className="flex items-center justify-between gap-2 w-full px-3 py-2 text-xs bg-[#faf9f6] border border-dashed border-gray-400 hover:border-[#131921] rounded-lg cursor-pointer transition">
+                          <span className="inline-flex items-center gap-2 text-[#131921] font-semibold truncate">
+                            <Upload className="h-3.5 w-3.5 shrink-0 text-[#565959]" />
+                            {festivalMediaFile
+                              ? festivalMediaFile.name
+                              : 'Choose Image (JPG/PNG/WEBP/GIF) or Video (MP4/WEBM/MOV) — max 25 MB'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                            onChange={handleFestivalFileChange}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                    <div className="sm:col-span-2">
+                      <button
+                        type="submit"
+                        disabled={addingFestival}
+                        className="w-full py-2 px-3 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#131921] text-xs font-extrabold disabled:opacity-60"
+                      >
+                        {addingFestival ? 'Uploading...' : '+ Add Festival'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="sm:col-span-6">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#565959] mb-1">
-                      Video / Image URL (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={newFestivalMedia}
-                      onChange={(e) => setNewFestivalMedia(e.target.value)}
-                      placeholder="https://... (.mp4, .webm, .jpg, or leave blank for festive lights)"
-                      className="w-full px-3 py-2 text-xs bg-[#faf9f6] border border-gray-300 rounded-lg focus:outline-none focus:border-[#131921]"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <button
-                      type="submit"
-                      disabled={addingFestival}
-                      className="w-full py-2 px-3 rounded-lg bg-[#ffd814] hover:bg-[#f7ca00] text-[#131921] text-xs font-extrabold disabled:opacity-60"
-                    >
-                      {addingFestival ? 'Adding...' : '+ Add Festival'}
-                    </button>
-                  </div>
+
+                  {/* Live Banner Preview */}
+                  {((festivalMediaMode === 'file' && festivalMediaPreview) ||
+                    (festivalMediaMode === 'url' && newFestivalMedia.trim())) && (
+                    <div className="relative rounded-lg overflow-hidden border border-gray-300 bg-[#131921] max-w-md">
+                      {isVideoMedia(
+                        festivalMediaMode === 'file' ? festivalMediaPreview : newFestivalMedia.trim(),
+                        festivalMediaMode === 'file' ? festivalMediaFile : null
+                      ) ? (
+                        <video
+                          src={
+                            festivalMediaMode === 'file'
+                              ? festivalMediaPreview
+                              : newFestivalMedia.trim()
+                          }
+                          controls
+                          muted
+                          className="w-full h-36 object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={
+                            festivalMediaMode === 'file'
+                              ? festivalMediaPreview
+                              : newFestivalMedia.trim()
+                          }
+                          alt="Festival banner preview"
+                          className="w-full h-36 object-cover"
+                        />
+                      )}
+                      {festivalMediaMode === 'file' && (
+                        <button
+                          type="button"
+                          onClick={clearFestivalMediaFile}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/70 text-white hover:bg-black"
+                          aria-label="Remove selected file"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </form>
               )}
             </div>

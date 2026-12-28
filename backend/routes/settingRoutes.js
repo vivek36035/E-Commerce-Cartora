@@ -2,6 +2,8 @@ import express from 'express';
 import Setting from '../models/Setting.js';
 import Coupon from '../models/Coupon.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { uploadFestivalMedia } from '../middleware/uploadMiddleware.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../config/cloudinary.js';
 
 const router = express.Router();
 
@@ -107,13 +109,13 @@ router.put('/', protect, adminOnly, async (req, res, next) => {
   }
 });
 
-// @desc    Add a custom festival manually (Admin only)
+// @desc    Add a custom festival manually (Admin only, supports URL or file upload)
 // @route   POST /api/settings/festivals
 // @access  Private/Admin
-router.post('/festivals', protect, adminOnly, async (req, res, next) => {
+router.post('/festivals', protect, adminOnly, uploadFestivalMedia, async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
-    const mediaUrl = String(req.body.mediaUrl || '').trim();
+    let mediaUrl = String(req.body.mediaUrl || '').trim();
     if (!name) {
       res.status(400);
       throw new Error('Festival name is required');
@@ -133,6 +135,12 @@ router.post('/festivals', protect, adminOnly, async (req, res, next) => {
     if ((settings.customFestivals || []).some((f) => f.key === key)) {
       res.status(409);
       throw new Error(`Festival "${name}" already exists`);
+    }
+
+    if (req.file) {
+      mediaUrl = isCloudinaryConfigured()
+        ? await uploadToCloudinary(req.file.path, 'cartora/festivals')
+        : `/uploads/${req.file.filename}`;
     }
 
     settings.customFestivals = [...(settings.customFestivals || []), { key, name, mediaUrl }];

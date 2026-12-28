@@ -61,22 +61,44 @@ export const CartProvider = ({ children }) => {
   const budgetRef = useRef(budget);
   budgetRef.current = budget;
 
+  const applyStoreSettings = useCallback((nextSettings) => {
+    if (!nextSettings) return;
+    setStoreSettings(nextSettings);
+    setFreeShippingThreshold(Number(nextSettings.freeShippingThreshold ?? 1999));
+    setBaseShippingFee(Number(nextSettings.shippingFee ?? 99));
+    try {
+      localStorage.setItem(
+        'cartora_festival_settings',
+        JSON.stringify({
+          theme: nextSettings.festivalTheme || 'none',
+          title: nextSettings.festivalTitle || '',
+          coupon: nextSettings.festivalCoupon || '',
+          discountPercent: Number(nextSettings.festivalDiscountPercent) || 0,
+          customFestivals: Array.isArray(nextSettings.customFestivals)
+            ? nextSettings.customFestivals
+            : [],
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const refreshStoreSettings = useCallback(async () => {
+    try {
+      const { data } = await api.get('/settings');
+      if (data?.settings) {
+        applyStoreSettings(data.settings);
+      }
+    } catch {
+      // fallback to defaults
+    }
+  }, [applyStoreSettings]);
+
   // Fetch live delivery & festival settings once across the entire app
   useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const { data } = await api.get('/settings');
-        if (data?.settings) {
-          setStoreSettings(data.settings);
-          setFreeShippingThreshold(Number(data.settings.freeShippingThreshold ?? 1999));
-          setBaseShippingFee(Number(data.settings.shippingFee ?? 99));
-        }
-      } catch {
-        // fallback to defaults
-      }
-    };
-    loadSettings();
-  }, []);
+    refreshStoreSettings();
+  }, [refreshStoreSettings]);
 
   // Switch cart & today's budget whenever logged-in user changes (auto-expires yesterday's budget!)
   useEffect(() => {
@@ -257,6 +279,8 @@ export const CartProvider = ({ children }) => {
         shippingFee,
         freeShippingThreshold,
         storeSettings,
+        updateStoreSettings: applyStoreSettings,
+        refreshStoreSettings,
         totalAmount,
         budget,
         setBudget,

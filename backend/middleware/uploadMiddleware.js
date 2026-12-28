@@ -70,4 +70,10 @@ export const uploadReviewPhotos = multer({
   { name: 'videos', maxCount: 2 },
 ]);
 
+export const uploadFestivalMedia = multer({
+  storage,
+  fileFilter: mediaFileFilter,
+  limits: { fileSize: 25 * 1024 * 1024 },
+}).single('media');
+
 export { uploadsDir };
