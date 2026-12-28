@@ -129,6 +129,14 @@ export const CartProvider = ({ children }) => {
     const qtyToAdd = Math.max(1, quantity);
     const addedCost = Number(product.price || 0) * qtyToAdd;
 
+    const maxStock = Number(product.stock ?? 0);
+    const existingItem = currentItems.find(
+      (i) => i._id === product._id && (i.selectedSize || '') === (selectedSize || '')
+    );
+    if (maxStock <= 0 || (existingItem && existingItem.quantity + qtyToAdd > maxStock)) {
+      return false;
+    }
+
     if (activeBudget > 0 && currentSubtotal + addedCost > activeBudget) {
       setBudgetAlert({
         budget: activeBudget,

@@ -23,6 +23,7 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
   const navigate = useNavigate();
   const [lowStockItems, setLowStockItems] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [expandedAlertId, setExpandedAlertId] = useState(null);
   const notifRef = useRef(null);
 
   useEffect(() => {
@@ -32,25 +33,25 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
         const alerts = [];
         for (const p of data.products || []) {
           if (Array.isArray(p.variantStock) && p.variantStock.length > 0) {
-            for (const vs of p.variantStock) {
-              const qty = Number(vs?.stock ?? 0);
-              if (qty <= 5) {
-                alerts.push({
-                  id: `${p._id}-${vs.label}`,
-                  name: p.name,
-                  category: p.category,
-                  variantLabel: vs.label,
-                  stock: qty,
-                });
-              }
+            const lowVariants = p.variantStock
+              .map((vs) => ({ label: vs.label, stock: Number(vs?.stock ?? 0) }))
+              .filter((vs) => vs.stock <= 5);
+            if (lowVariants.length > 0) {
+              alerts.push({
+                id: p._id,
+                name: p.name,
+                category: p.category,
+                totalStock: Number(p.stock ?? 0),
+                lowVariants,
+              });
             }
           } else if ((p.stock ?? 0) <= 5) {
             alerts.push({
               id: p._id,
               name: p.name,
               category: p.category,
-              variantLabel: '',
-              stock: Number(p.stock ?? 0),
+              totalStock: Number(p.stock ?? 0),
+              lowVariants: [{ label: 'Total', stock: Number(p.stock ?? 0) }],
             });
           }
         }
@@ -201,37 +202,69 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
                         All products are well stocked!
                       </p>
                     ) : (
-                      lowStockItems.map((item) => (
-                        <Link
-                          key={item.id}
-                          to="/admin/products"
-                          onClick={() => setNotifOpen(false)}
-                          className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-amber-50/70 transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#111111] truncate">
-                              {item.name}
-                            </p>
-                            <p className="text-[11px] text-[#66635c] flex items-center gap-1.5">
-                              <span>{item.category}</span>
-                              {item.variantLabel && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[10px] font-bold leading-none">
-                                  {item.variantLabel}
-                                </span>
-                              )}
-                            </p>
+                      lowStockItems.map((item) => {
+                        const isExpanded = expandedAlertId === item.id;
+                        const hasOutOfStock = item.lowVariants.some((v) => v.stock <= 0);
+                        return (
+                          <div key={item.id} className="bg-white">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedAlertId((prev) => (prev === item.id ? null : item.id))
+                              }
+                              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-amber-50/70 transition-colors cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#111111] truncate">
+                                  {item.name}
+                                </p>
+                                <p className="text-[11px] text-[#66635c]">
+                                  {item.category} · Click to view stock
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  hasOutOfStock
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-900'
+                                }`}
+                              >
+                                {item.lowVariants.length === 1 && item.lowVariants[0].stock <= 0
+                                  ? 'Out of Stock'
+                                  : item.lowVariants.length === 1
+                                  ? `${item.lowVariants[0].stock} left`
+                                  : `${item.lowVariants.length} low variants`}
+                              </span>
+                            </button>
+
+                            {isExpanded && (
+                              <div className="px-4 pb-3 pt-1 bg-amber-50/50 space-y-2 border-t border-amber-100">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {item.lowVariants.map((v) => (
+                                    <span
+                                      key={v.label}
+                                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                        v.stock <= 0
+                                          ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                          : 'bg-white text-[#1F2937] border-amber-300'
+                                      }`}
+                                    >
+                                      {v.label}: {v.stock <= 0 ? 'Out of Stock' : `${v.stock} left`}
+                                    </span>
+                                  ))}
+                                </div>
+                                <Link
+                                  to="/admin/products"
+                                  onClick={() => setNotifOpen(false)}
+                                  className="inline-block text-[11px] font-bold text-[#007185] hover:underline"
+                                >
+                                  Restock in Products →
+                                </Link>
+                              </div>
+                            )}
                           </div>
-                          <span
-                            className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              item.stock <= 0
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-amber-100 text-amber-900'
-                            }`}
-                          >
-                            {item.stock <= 0 ? 'Out of Stock' : `${item.stock} left`}
-                          </span>
-                        </Link>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>

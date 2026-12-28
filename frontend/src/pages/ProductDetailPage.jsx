@@ -32,7 +32,7 @@ const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, isAdmin } = useAuth();
-  const { addToCart, setDrawerOpen, freeShippingThreshold = 1999 } = useCart();
+  const { items: cartItems, addToCart, setDrawerOpen, freeShippingThreshold = 1999 } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
 
@@ -188,10 +188,26 @@ const ProductDetailPage = () => {
       showToast('Please select a size first', 'error');
       return;
     }
-    const added = addToCart({ ...product, stock: activeStock }, quantity, selectedSize);
+    if (activeStock <= 0) {
+      showToast('This variant is out of stock', 'error');
+      return;
+    }
+    const inCartQty =
+      cartItems.find(
+        (i) => i._id === product._id && (i.selectedSize || '') === (selectedSize || '')
+      )?.quantity || 0;
+    const clampedQty = Math.min(activeStock, Math.max(1, quantity));
+    if (inCartQty + clampedQty > activeStock) {
+      showToast(
+        `Only ${activeStock} left${selectedSize ? ` for ${selectedSize}` : ''} (${inCartQty} already in your bag).`,
+        'error'
+      );
+      return;
+    }
+    const added = addToCart({ ...product, stock: activeStock }, clampedQty, selectedSize);
     if (!added) return;
     showToast(
-      `Added ${quantity} × ${product.name}${selectedSize ? ` (Size ${selectedSize})` : ''} to your bag`
+      `Added ${clampedQty} × ${product.name}${selectedSize ? ` (${selectedSize})` : ''} to your bag`
     );
     setDrawerOpen(true);
   };
@@ -471,8 +487,9 @@ const ProductDetailPage = () => {
                   <span className="w-10 text-center text-sm font-bold">{quantity}</span>
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
-                    className="h-10 w-10 flex items-center justify-center hover:bg-[#faf9f6] rounded-r-full"
+                    disabled={quantity >= activeStock}
+                    onClick={() => setQuantity((q) => Math.min(activeStock, q + 1))}
+                    className="h-10 w-10 flex items-center justify-center hover:bg-[#faf9f6] rounded-r-full disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
