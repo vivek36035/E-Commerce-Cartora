@@ -19,14 +19,27 @@ dotenv.config();
 connectDB();
 
 const app = express();
+app.disable('x-powered-by');
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Standard HTTP security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-XSS-Protection', '0');
+  next();
+});
+
 const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:5173',
+  process.env.CLIENT_URL,
+  'https://e-commerce-cartora.vercel.app',
+  'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
-];
+].filter(Boolean);
 
 app.use(
   cors({
@@ -34,11 +47,33 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return cb(null, true);
       }
-      return cb(null, true); // permissive in dev; tighten for prod
+      const err = new Error('Not allowed by CORS policy');
+      err.statusCode = 403;
+      return cb(err);
     },
     credentials: true,
   })
 );
+
+// Lightweight in-memory rate limiter for auth endpoints (prevents brute-force)
+const authAttempts = new Map();
+const authRateLimit = (req, res, next) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxAttempts = 25;
+  const record = authAttempts.get(ip);
+  if (!record || now - record.start > windowMs) {
+    authAttempts.set(ip, { start: now, count: 1 });
+    return next();
+  }
+  record.count += 1;
+  if (record.count > maxAttempts) {
+    res.status(429);
+    return next(new Error('Too many authentication attempts. Please try again after 15 minutes.'));
+  }
+  return next();
+};
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -54,7 +89,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authRateLimit, authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/admin', customerRoutes);

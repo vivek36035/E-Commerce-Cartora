@@ -28,7 +28,9 @@ const fileFilter = (_req, file, cb) => {
   if (allowedExt.test(file.originalname) && allowedMime.test(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed'), false);
+    const err = new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed');
+    err.statusCode = 400;
+    cb(err, false);
   }
 };
 
@@ -53,7 +55,9 @@ const mediaFileFilter = (_req, file, cb) => {
   if (allowedExt.test(file.originalname) && allowedMime.test(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Only image (JPG, PNG, WEBP, GIF) and video (MP4, WEBM, MOV) files are allowed'), false);
+    const err = new Error('Only image (JPG, PNG, WEBP, GIF) and video (MP4, WEBM, MOV) files are allowed');
+    err.statusCode = 400;
+    cb(err, false);
   }
 };
 

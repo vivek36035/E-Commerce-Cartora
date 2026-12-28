@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Setting from '../models/Setting.js';
@@ -9,12 +10,69 @@ const generateOrderNumber = () => {
   return `NV-${stamp}-${rand}`;
 };
 
+const verifyRazorpaySignature = (orderId, paymentId, signature) => {
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!secret || !orderId || !paymentId || !signature) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+  const bufA = Buffer.from(expected, 'utf8');
+  const bufB = Buffer.from(String(signature), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+const resolveCouponDiscount = async (couponCode, subtotal) => {
+  const normalizedCode = String(couponCode || '').trim().toUpperCase();
+  if (!normalizedCode) return { code: '', discountAmount: 0 };
+
+  let coupon = await Coupon.findOne({ code: normalizedCode, isActive: true });
+  if (!coupon) {
+    const storeSettings = await Setting.findOne({ key: 'store' });
+    if (
+      storeSettings &&
+      storeSettings.festivalTheme !== 'none' &&
+      storeSettings.festivalCoupon &&
+      storeSettings.festivalCoupon.toUpperCase() === normalizedCode &&
+      storeSettings.festivalDiscountPercent > 0
+    ) {
+      coupon = {
+        code: storeSettings.festivalCoupon.toUpperCase(),
+        discountType: 'percent',
+        discountValue: storeSettings.festivalDiscountPercent,
+        minOrderAmount: 0,
+      };
+    }
+  }
+
+  if (!coupon || subtotal < (coupon.minOrderAmount || 0)) {
+    return { code: '', discountAmount: 0 };
+  }
+
+  const discountAmount =
+    coupon.discountType === 'percent'
+      ? Math.min(subtotal, Math.round((subtotal * coupon.discountValue) / 100))
+      : Math.min(subtotal, Math.round(coupon.discountValue));
+
+  return { code: normalizedCode, discountAmount };
+};
+
 // @desc    Create a new order
 // @route   POST /api/orders
 // @access  Private
 export const createOrder = async (req, res, next) => {
+  const decremented = [];
   try {
-    const { items, shippingAddress, paymentMethod = 'COD', couponCode = '' } = req.body;
+    const {
+      items,
+      shippingAddress,
+      paymentMethod = 'COD',
+      couponCode = '',
+      razorpayOrderId = '',
+      razorpayPaymentId = '',
+      razorpaySignature = '',
+    } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       res.status(400);
@@ -29,9 +87,28 @@ export const createOrder = async (req, res, next) => {
       }
     }
 
+    const normalizedMethod = ['COD', 'Card', 'UPI'].includes(paymentMethod)
+      ? paymentMethod
+      : 'COD';
+
+    // Server-side Razorpay signature verification for online UPI payments
+    let paymentStatus = 'Pending';
+    if (normalizedMethod === 'UPI') {
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        res.status(400);
+        throw new Error('Verified Razorpay payment proof is required for online payment orders.');
+      }
+      if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+        res.status(400);
+        throw new Error('Razorpay payment signature verification failed.');
+      }
+      paymentStatus = 'Paid';
+    }
+
     const validatedItems = [];
     let subtotal = 0;
 
+    // Atomic conditional stock decrement with rollback if any item is unavailable
     for (const item of items) {
       const qty = Math.floor(Number(item.quantity));
       if (!item.productId || Number.isNaN(qty) || qty < 1) {
@@ -39,16 +116,23 @@ export const createOrder = async (req, res, next) => {
         throw new Error('Invalid order item or quantity');
       }
 
-      const product = await Product.findById(item.productId);
+      const product = await Product.findOneAndUpdate(
+        { _id: item.productId, stock: { $gte: qty } },
+        { $inc: { stock: -qty } },
+        { new: true }
+      );
+
       if (!product) {
-        res.status(404);
-        throw new Error('One of the products in your cart is no longer available');
+        const exists = await Product.findById(item.productId).select('name stock');
+        if (!exists) {
+          res.status(404);
+          throw new Error('One of the products in your cart is no longer available');
+        }
+        res.status(409);
+        throw new Error(`Insufficient stock for "${exists.name}". Only ${exists.stock} left.`);
       }
 
-      if (product.stock < qty) {
-        res.status(409);
-        throw new Error(`Insufficient stock for "${product.name}". Only ${product.stock} left.`);
-      }
+      decremented.push({ productId: product._id, qty });
 
       validatedItems.push({
         product: product._id,
@@ -62,29 +146,15 @@ export const createOrder = async (req, res, next) => {
       subtotal += product.price * qty;
     }
 
-    // Decrement product stock
-    for (const item of validatedItems) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: -item.quantity },
-      });
-    }
-
     const storeSettings = await Setting.findOne({ key: 'store' });
     const freeThreshold = storeSettings?.freeShippingThreshold ?? 1999;
     const baseShippingFee = storeSettings?.shippingFee ?? 99;
     const shippingFee = subtotal >= freeThreshold ? 0 : baseShippingFee;
 
-    let discountAmount = 0;
-    const normalizedCode = String(couponCode || '').trim().toUpperCase();
-    if (normalizedCode) {
-      const coupon = await Coupon.findOne({ code: normalizedCode, isActive: true });
-      if (coupon && subtotal >= coupon.minOrderAmount) {
-        discountAmount =
-          coupon.discountType === 'percent'
-            ? Math.min(subtotal, Math.round((subtotal * coupon.discountValue) / 100))
-            : Math.min(subtotal, Math.round(coupon.discountValue));
-      }
-    }
+    const { code: appliedCode, discountAmount } = await resolveCouponDiscount(
+      couponCode,
+      subtotal
+    );
 
     const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
 
@@ -101,7 +171,12 @@ export const createOrder = async (req, res, next) => {
         postalCode: String(shippingAddress.postalCode).trim(),
         country: String(shippingAddress.country || 'India').trim(),
       },
-      paymentMethod: ['COD', 'Card', 'UPI'].includes(paymentMethod) ? paymentMethod : 'COD',
+      paymentMethod: normalizedMethod,
+      paymentStatus,
+      razorpayOrderId: normalizedMethod === 'UPI' ? String(razorpayOrderId) : '',
+      razorpayPaymentId: normalizedMethod === 'UPI' ? String(razorpayPaymentId) : '',
+      couponCode: appliedCode,
+      discountAmount,
       subtotal,
       shippingFee,
       totalAmount,
@@ -114,6 +189,14 @@ export const createOrder = async (req, res, next) => {
       order,
     });
   } catch (error) {
+    // Roll back any stock already decremented if order creation failed
+    if (decremented.length > 0) {
+      await Promise.all(
+        decremented.map(({ productId, qty }) =>
+          Product.findByIdAndUpdate(productId, { $inc: { stock: qty } })
+        )
+      ).catch(() => {});
+    }
     next(error);
   }
 };
@@ -169,12 +252,36 @@ export const updateOrderStatus = async (req, res, next) => {
       throw new Error('Order not found');
     }
 
+    const prevStatus = order.status;
+    if (prevStatus === 'Cancelled' && status !== 'Cancelled') {
+      res.status(409);
+      throw new Error('Cancelled orders cannot be reopened.');
+    }
+    if (prevStatus === 'Delivered' && status !== 'Delivered') {
+      res.status(409);
+      throw new Error('Delivered orders cannot be reverted to an earlier status.');
+    }
+
     order.status = status;
     await order.save();
 
+    // Restore product stock automatically when cancelling an active order
+    if (prevStatus !== 'Cancelled' && status === 'Cancelled') {
+      await Promise.all(
+        (order.items || []).map((item) =>
+          Product.findByIdAndUpdate(item.product, {
+            $inc: { stock: item.quantity },
+          })
+        )
+      );
+    }
+
     res.json({
       success: true,
-      message: `Order status updated to ${status}`,
+      message:
+        prevStatus !== 'Cancelled' && status === 'Cancelled'
+          ? 'Order cancelled and stock restored'
+          : `Order status updated to ${status}`,
       order,
     });
   } catch (error) {

@@ -189,6 +189,11 @@ const CheckoutPage = () => {
 
     const { data } = await api.post('/payments/create-order', {
       amount: payableTotal,
+      items: items.map((i) => ({
+        productId: i._id,
+        quantity: i.quantity,
+      })),
+      couponCode: appliedCoupon?.code || '',
     });
 
     await new Promise((resolve, reject) => {
@@ -224,7 +229,12 @@ const CheckoutPage = () => {
         handler: async (response) => {
           try {
             await api.post('/payments/verify-payment', response);
-            await placeFinalOrder({ paymentMethod: 'UPI' });
+            await placeFinalOrder({
+              paymentMethod: 'UPI',
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
             resolve();
           } catch (err) {
             reject(err);

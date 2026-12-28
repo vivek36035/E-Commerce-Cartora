@@ -63,10 +63,11 @@ const parseSizes = (raw) => {
   }
   const seen = new Set();
   return list
-    .map((s) => String(s).trim().toUpperCase())
+    .map((s) => String(s).trim())
     .filter((s) => {
-      if (!s || seen.has(s)) return false;
-      seen.add(s);
+      const key = s.toLowerCase();
+      if (!s || seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
 };

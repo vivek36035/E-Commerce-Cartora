@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
@@ -8,29 +8,29 @@ import { ToastProvider } from './context/ToastContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
+import LoadingSpinner from './components/LoadingSpinner';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
 
 import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
-import ProductDetailPage from './pages/ProductDetailPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import AuthPage from './pages/AuthPage';
-import CartPage from './pages/CartPage';
-import CheckoutPage from './pages/CheckoutPage';
-import ProfilePage from './pages/ProfilePage';
-import NotificationsPage from './pages/NotificationsPage';
 
-import AdminDashboardPage from './pages/admin/AdminDashboardPage';
-import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
-import AdminProductsPage from './pages/admin/AdminProductsPage';
-import AdminCategoriesPage from './pages/admin/AdminCategoriesPage';
-import AdminCustomersPage from './pages/admin/AdminCustomersPage';
-import AdminOrdersPage from './pages/admin/AdminOrdersPage';
-import AdminAnnouncementsPage from './pages/admin/AdminAnnouncementsPage';
-import AdminSettingsPage from './pages/admin/AdminSettingsPage';
-import AdminLoginPage from './pages/admin/AdminLoginPage';
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const CartPage = lazy(() => import('./pages/CartPage'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
+const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage'));
+const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'));
+const AdminCategoriesPage = lazy(() => import('./pages/admin/AdminCategoriesPage'));
+const AdminCustomersPage = lazy(() => import('./pages/admin/AdminCustomersPage'));
+const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'));
+const AdminAnnouncementsPage = lazy(() => import('./pages/admin/AdminAnnouncementsPage'));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
 
 const ScrollToTop = () => {
   const { pathname, hash } = useLocation();
@@ -61,6 +61,7 @@ function App() {
         <AuthProvider>
           <CartProvider>
             <WishlistProvider>
+            <Suspense fallback={<LoadingSpinner fullScreen label="Loading page..." />}>
             <Routes>
               {/* Storefront Routes */}
               <Route element={<StorefrontLayout />}>
@@ -166,6 +167,7 @@ function App() {
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
             </WishlistProvider>
           </CartProvider>
         </AuthProvider>

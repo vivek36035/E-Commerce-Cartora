@@ -80,22 +80,33 @@ export const CartProvider = ({ children }) => {
     });
   }, []);
 
-  const updateQuantity = useCallback((productId, quantity) => {
+  const updateQuantity = useCallback((productId, quantity, selectedSize = undefined) => {
+    const matches = (i) =>
+      i._id === productId &&
+      (selectedSize === undefined || (i.selectedSize || '') === (selectedSize || ''));
     if (quantity <= 0) {
-      setItems((prev) => prev.filter((i) => i._id !== productId));
+      setItems((prev) => prev.filter((i) => !matches(i)));
       return;
     }
     setItems((prev) =>
       prev.map((i) =>
-        i._id === productId
+        matches(i)
           ? { ...i, quantity: Math.min(i.stock || 99, quantity) }
           : i
       )
     );
   }, []);
 
-  const removeFromCart = useCallback((productId) => {
-    setItems((prev) => prev.filter((i) => i._id !== productId));
+  const removeFromCart = useCallback((productId, selectedSize = undefined) => {
+    setItems((prev) =>
+      prev.filter(
+        (i) =>
+          !(
+            i._id === productId &&
+            (selectedSize === undefined || (i.selectedSize || '') === (selectedSize || ''))
+          )
+      )
+    );
   }, []);
 
   const clearCart = useCallback(() => {

@@ -108,7 +108,7 @@ const CartPage = () => {
           <div className="lg:col-span-8 space-y-4">
             {items.map((item) => (
               <div
-                key={item._id}
+                key={`${item._id}-${item.selectedSize || ''}`}
                 className="flex flex-col sm:flex-row gap-4 sm:items-center bg-white border border-[#ddd] rounded-2xl p-4 shadow-xs hover:shadow-md transition-shadow"
               >
                 <Link to={`/products/${item._id}`} className="shrink-0">
@@ -145,7 +145,7 @@ const CartPage = () => {
                   <div className="inline-flex items-center rounded-full border border-[#ccc] bg-[#f7f7f7]">
                     <button
                       type="button"
-                      onClick={() => updateQuantity(item._id, item.quantity - 1)}
+                      onClick={() => updateQuantity(item._id, item.quantity - 1, item.selectedSize)}
                       className="p-2 text-[#131921] hover:bg-[#e6e6e6] rounded-l-full"
                       aria-label="Decrease quantity"
                     >
@@ -154,7 +154,7 @@ const CartPage = () => {
                     <span className="px-3 text-sm font-bold">{item.quantity}</span>
                     <button
                       type="button"
-                      onClick={() => updateQuantity(item._id, item.quantity + 1)}
+                      onClick={() => updateQuantity(item._id, item.quantity + 1, item.selectedSize)}
                       className="p-2 text-[#131921] hover:bg-[#e6e6e6] rounded-r-full"
                       aria-label="Increase quantity"
                     >
@@ -164,7 +164,7 @@ const CartPage = () => {
 
                   <button
                     type="button"
-                    onClick={() => removeFromCart(item._id)}
+                    onClick={() => removeFromCart(item._id, item.selectedSize)}
                     className="p-2 rounded-xl text-rose-600 hover:bg-rose-50"
                     aria-label="Remove item"
                   >

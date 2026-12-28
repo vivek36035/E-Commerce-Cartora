@@ -64,7 +64,7 @@ const CartDrawer = () => {
             </div>
           ) : (
             items.map((item) => (
-              <div key={item._id} className="flex gap-3.5 pb-4 border-b border-[#f0ede6] last:border-0">
+              <div key={`${item._id}-${item.selectedSize || ''}`} className="flex gap-3.5 pb-4 border-b border-[#f0ede6] last:border-0">
                 <img
                   src={resolveImageUrl(item.image)}
                   alt={item.name}
@@ -85,7 +85,7 @@ const CartDrawer = () => {
                     </Link>
                     <button
                       type="button"
-                      onClick={() => removeFromCart(item._id)}
+                      onClick={() => removeFromCart(item._id, item.selectedSize)}
                       className="text-[#8e8a80] hover:text-rose-600 p-1"
                       aria-label="Remove item"
                     >
@@ -102,7 +102,7 @@ const CartDrawer = () => {
                     <div className="inline-flex items-center border border-[#e7e4dc] rounded-full bg-[#faf9f6]">
                       <button
                         type="button"
-                        onClick={() => updateQuantity(item._id, item.quantity - 1)}
+                        onClick={() => updateQuantity(item._id, item.quantity - 1, item.selectedSize)}
                         className="h-7 w-7 flex items-center justify-center hover:bg-black/5 rounded-l-full"
                       >
                         <Minus className="h-3 w-3" />
@@ -110,7 +110,7 @@ const CartDrawer = () => {
                       <span className="px-2.5 text-xs font-semibold">{item.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => updateQuantity(item._id, item.quantity + 1)}
+                        onClick={() => updateQuantity(item._id, item.quantity + 1, item.selectedSize)}
                         className="h-7 w-7 flex items-center justify-center hover:bg-black/5 rounded-r-full"
                       >
                         <Plus className="h-3 w-3" />

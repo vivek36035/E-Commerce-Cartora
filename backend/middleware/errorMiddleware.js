@@ -5,7 +5,12 @@ export const notFound = (req, res, next) => {
 };
 
 export const errorHandler = (err, _req, res, _next) => {
-  let statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+  let statusCode =
+    err.statusCode && err.statusCode !== 200
+      ? err.statusCode
+      : res.statusCode && res.statusCode !== 200
+      ? res.statusCode
+      : 500;
   let message = err.message || 'Internal Server Error';
 
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
