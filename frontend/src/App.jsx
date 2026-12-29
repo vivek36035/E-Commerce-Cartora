@@ -29,6 +29,9 @@ const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'));
 const AdminCategoriesPage = lazy(() => import('./pages/admin/AdminCategoriesPage'));
 const AdminCustomersPage = lazy(() => import('./pages/admin/AdminCustomersPage'));
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'));
+const AdminReturnsPage = lazy(() => import('./pages/admin/AdminReturnsPage'));
+const AdminReturnedProductsPage = lazy(() => import('./pages/admin/AdminReturnedProductsPage'));
+const AdminReviewsPage = lazy(() => import('./pages/admin/AdminReviewsPage'));
 const AdminAnnouncementsPage = lazy(() => import('./pages/admin/AdminAnnouncementsPage'));
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
@@ -146,6 +149,30 @@ function App() {
                 element={
                   <AdminRoute>
                     <AdminOrdersPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/returns"
+                element={
+                  <AdminRoute>
+                    <AdminReturnsPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/returned-products"
+                element={
+                  <AdminRoute>
+                    <AdminReturnedProductsPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/reviews"
+                element={
+                  <AdminRoute>
+                    <AdminReviewsPage />
                   </AdminRoute>
                 }
               />

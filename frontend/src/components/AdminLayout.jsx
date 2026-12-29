@@ -13,25 +13,47 @@ import {
   TrendingUp,
   Megaphone,
   Settings,
+  Star,
+  RotateCcw,
+  PackageCheck,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/format';
+import {
+  clearAllNotifs,
+  getNotifState,
+  markNotifsSeen,
+  subscribeNotifs,
+} from '../utils/notifications';
+
+const getStockAlertKey = (item) => {
+  const sig = (item.lowVariants || []).map((v) => `${v.label}:${v.stock}`).join('|');
+  return `stk-${item.id}-${sig}`;
+};
+
+const getReturnAlertKey = (order) =>
+  `retreq-${order._id}-${order.returnRequest?.requestedAt || ''}`;
 
 const AdminLayout = ({ title, subtitle, actions, children }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [lowStockItems, setLowStockItems] = useState([]);
+  const [pendingReturns, setPendingReturns] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [expandedAlertId, setExpandedAlertId] = useState(null);
+  const [notifVersion, setNotifVersion] = useState(0);
   const notifRef = useRef(null);
 
   useEffect(() => {
     const loadAlerts = async () => {
       try {
-        const { data } = await api.get('/products?limit=100');
+        const [prodRes, retRes] = await Promise.all([
+          api.get('/products?limit=100'),
+          api.get('/orders/returns'),
+        ]);
         const alerts = [];
-        for (const p of data.products || []) {
+        for (const p of prodRes.data?.products || []) {
           if (Array.isArray(p.variantStock) && p.variantStock.length > 0) {
             const lowVariants = p.variantStock
               .map((vs) => ({ label: vs.label, stock: Number(vs?.stock ?? 0) }))
@@ -56,6 +78,9 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
           }
         }
         setLowStockItems(alerts);
+        setPendingReturns(
+          (retRes.data?.returns || []).filter((o) => o.returnRequest?.status === 'Pending')
+        );
       } catch {
         // silent fail for header notification badge
       }
@@ -70,8 +95,40 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
       }
     };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    const unsub = subscribeNotifs(() => setNotifVersion((v) => v + 1));
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      unsub();
+    };
   }, []);
+
+  const adminNotifKey = `admin_${user?._id || 'console'}`;
+  const notifState = getNotifState(adminNotifKey);
+  void notifVersion;
+  const visibleReturnItems = pendingReturns.filter(
+    (order) => !notifState.cleared.has(getReturnAlertKey(order))
+  );
+  const visibleStockItems = lowStockItems.filter(
+    (item) => !notifState.cleared.has(getStockAlertKey(item))
+  );
+  const visibleAlertKeys = [
+    ...visibleReturnItems.map(getReturnAlertKey),
+    ...visibleStockItems.map(getStockAlertKey),
+  ];
+  const unreadStockCount = visibleAlertKeys.filter((k) => !notifState.seen.has(k)).length;
+
+  const handleToggleStockNotifs = () => {
+    const nextOpen = !notifOpen;
+    setNotifOpen(nextOpen);
+    if (nextOpen && unreadStockCount > 0) {
+      markNotifsSeen(adminNotifKey, visibleAlertKeys);
+    }
+  };
+
+  const handleClearStockNotifs = () => {
+    if (visibleAlertKeys.length === 0) return;
+    clearAllNotifs(adminNotifKey, visibleAlertKeys);
+  };
 
   const links = [
     { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -80,6 +137,9 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
     { to: '/admin/categories', label: 'Categories', icon: Tags },
     { to: '/admin/customers', label: 'Customers', icon: Users },
     { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+    { to: '/admin/returns', label: 'Returns', icon: RotateCcw },
+    { to: '/admin/returned-products', label: 'Returned Products', icon: PackageCheck },
+    { to: '/admin/reviews', label: 'Reviews', icon: Star },
     { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
     { to: '/admin/settings', label: 'Offers & Delivery', icon: Settings },
   ];
@@ -169,40 +229,87 @@ const AdminLayout = ({ title, subtitle, actions, children }) => {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setNotifOpen((o) => !o)}
+                onClick={handleToggleStockNotifs}
                 className="relative p-2.5 rounded-full bg-[#faf9f6] border border-[#e7e4dc] hover:border-[#b45309] text-[#111111] transition-colors"
                 aria-label="Stock notifications"
               >
                 <Bell className="h-5 w-5" />
-                {lowStockItems.length > 0 && (
+                {unreadStockCount > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#c45500] text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
-                    {lowStockItems.length}
+                    {unreadStockCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-gray-500 shadow-2xl overflow-hidden z-50">
-                  <div className="px-4 py-3 bg-[#232f3e] text-white border-b-2 border-[#f08804] flex items-center justify-between">
+                  <div className="px-4 py-3 bg-[#232f3e] text-white border-b-2 border-[#f08804] flex items-center justify-between gap-2">
                     <span className="text-xs font-bold flex items-center gap-1.5">
                       <AlertTriangle className="h-4 w-4 text-[#febd69]" />
-                      Stock Alerts ({lowStockItems.length})
+                      Alerts ({visibleReturnItems.length + visibleStockItems.length})
                     </span>
-                    <Link
-                      to="/admin/products"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-[11px] text-[#febd69] hover:underline font-semibold"
-                    >
-                      Manage
-                    </Link>
+                    <div className="flex items-center gap-2.5">
+                      {visibleAlertKeys.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearStockNotifs}
+                          className="text-[11px] text-rose-300 hover:underline font-semibold"
+                        >
+                          Clear All
+                        </button>
+                      )}
+                      {visibleReturnItems.length > 0 && (
+                        <Link
+                          to="/admin/returns"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] text-[#febd69] hover:underline font-semibold"
+                        >
+                          Returns
+                        </Link>
+                      )}
+                      {visibleStockItems.length > 0 && (
+                        <Link
+                          to="/admin/products"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] text-[#febd69] hover:underline font-semibold"
+                        >
+                          Products
+                        </Link>
+                      )}
+                    </div>
                   </div>
                   <div className="max-h-72 overflow-y-auto divide-y divide-[#eee]">
-                    {lowStockItems.length === 0 ? (
+                    {visibleReturnItems.map((order) => (
+                      <Link
+                        key={order._id}
+                        to="/admin/returns"
+                        onClick={() => setNotifOpen(false)}
+                        className="block px-4 py-3 bg-amber-50/70 hover:bg-amber-100/70 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[9px] font-bold uppercase tracking-wider">
+                            <RotateCcw className="h-2.5 w-2.5" />
+                            Return Request
+                          </span>
+                          <span className="text-[10px] font-bold text-[#c45500]">
+                            #{order.orderNumber || order._id.slice(-6).toUpperCase()}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-[#131921] mt-1 truncate">
+                          {order.user?.name || order.shippingAddress?.fullName || 'Customer'} —{' '}
+                          {order.returnRequest?.reason}
+                        </p>
+                        <p className="text-[11px] text-[#565959] mt-0.5">
+                          Click to verify &amp; approve/reject →
+                        </p>
+                      </Link>
+                    ))}
+                    {visibleReturnItems.length === 0 && visibleStockItems.length === 0 ? (
                       <p className="p-4 text-xs text-center text-[#565959]">
-                        All products are well stocked!
+                        No new alerts right now.
                       </p>
                     ) : (
-                      lowStockItems.map((item) => {
+                      visibleStockItems.map((item) => {
                         const isExpanded = expandedAlertId === item.id;
                         const hasOutOfStock = item.lowVariants.some((v) => v.stock <= 0);
                         return (

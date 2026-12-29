@@ -234,27 +234,48 @@ export const getProducts = async (req, res, next) => {
       Product.find(baseFilter).select('brand sizes variantStock stock').lean(),
     ]);
 
-    const brandSet = new Set();
-    const sizeSet = new Set();
+    const brandMap = new Map();
+    const sizeMap = new Map();
     for (const doc of facetDocs) {
-      if (doc.brand && doc.brand.trim()) brandSet.add(doc.brand.trim());
-      if (Array.isArray(doc.variantStock) && doc.variantStock.length > 0) {
-        doc.variantStock.forEach((v) => {
-          if (v?.label && Number(v.stock) > 0) sizeSet.add(v.label.trim());
+      const hasVariantStock = Array.isArray(doc.variantStock) && doc.variantStock.length > 0;
+      const inStockVariants = hasVariantStock
+        ? doc.variantStock.filter((v) => v?.label && Number(v.stock) > 0)
+        : [];
+      const docHasStock = hasVariantStock
+        ? inStockVariants.length > 0
+        : Number(doc.stock) > 0;
+
+      // Only expose brands that have at least one product in stock
+      if (docHasStock && doc.brand && doc.brand.trim()) {
+        const cleanBrand = doc.brand.trim();
+        const bKey = cleanBrand.toLowerCase();
+        if (!brandMap.has(bKey)) brandMap.set(bKey, cleanBrand);
+      }
+
+      // Only expose variants that are actually in stock (stock > 0) across any product type
+      if (hasVariantStock) {
+        inStockVariants.forEach((v) => {
+          const cleanSize = v.label.trim();
+          const sKey = cleanSize.toLowerCase();
+          if (cleanSize && !sizeMap.has(sKey)) sizeMap.set(sKey, cleanSize);
         });
       } else if (Array.isArray(doc.sizes) && Number(doc.stock) > 0) {
         doc.sizes.forEach((s) => {
-          if (s && s.trim()) sizeSet.add(s.trim());
+          const cleanSize = String(s || '').trim();
+          const sKey = cleanSize.toLowerCase();
+          if (cleanSize && !sizeMap.has(sKey)) sizeMap.set(sKey, cleanSize);
         });
       }
     }
+
+    const naturalSort = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
     res.json({
       success: true,
       products,
       facets: {
-        brands: Array.from(brandSet).sort((a, b) => a.localeCompare(b)),
-        sizes: Array.from(sizeSet).sort((a, b) => a.localeCompare(b)),
+        brands: Array.from(brandMap.values()).sort(naturalSort),
+        sizes: Array.from(sizeMap.values()).sort(naturalSort),
       },
       pagination: {
         page: pageNum,
@@ -886,6 +907,90 @@ export const getMediaFeed = async (_req, res, next) => {
       count: feed.length,
       items: feed,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get all product reviews for Admin moderation with Verified Purchase cross-check
+// @route   GET /api/products/admin/reviews
+// @access  Private/Admin
+export const getAdminReviews = async (_req, res, next) => {
+  try {
+    const [products, deliveredOrders] = await Promise.all([
+      Product.find({ 'reviews.0': { $exists: true } })
+        .select('name brand category image price rating reviewCount reviews')
+        .populate('reviews.user', 'name email')
+        .lean(),
+      Order.find({ status: 'Delivered' })
+        .select('_id user updatedAt createdAt items.product')
+        .lean(),
+    ]);
+
+    // Build lookup map: `${userId}:${productId}` -> delivered order info
+    const deliveredMap = new Map();
+    for (const order of deliveredOrders) {
+      const uid = String(order.user);
+      for (const item of order.items || []) {
+        const pid = String(item.product);
+        const key = `${uid}:${pid}`;
+        if (!deliveredMap.has(key)) {
+          deliveredMap.set(key, {
+            orderId: order._id,
+            deliveredAt: order.updatedAt || order.createdAt,
+          });
+        }
+      }
+    }
+
+    const reviews = [];
+    for (const p of products) {
+      for (const r of p.reviews || []) {
+        const reviewerId = r.user?._id ? String(r.user._id) : String(r.user || '');
+        const match = deliveredMap.get(`${reviewerId}:${String(p._id)}`);
+        const comment = String(r.comment || '').trim();
+        const photos = Array.isArray(r.photos) ? r.photos : [];
+        const videos = Array.isArray(r.videos) ? r.videos : [];
+        const verifiedPurchase = Boolean(match);
+        const suspicious =
+          !verifiedPurchase ||
+          (comment.length > 0 && comment.length < 5) ||
+          (Number(r.rating) === 1 && comment.length === 0 && photos.length === 0 && videos.length === 0);
+
+        reviews.push({
+          reviewId: r._id,
+          productId: p._id,
+          productName: p.name,
+          productBrand: p.brand || '',
+          productCategory: p.category || '',
+          productImage: p.image || '',
+          reviewerId: reviewerId || null,
+          reviewerName: r.user?.name || r.name || 'Customer',
+          reviewerEmail: r.user?.email || '',
+          rating: Number(r.rating || 0),
+          comment,
+          photos,
+          videos,
+          helpfulCount: Array.isArray(r.helpfulVotes) ? r.helpfulVotes.length : 0,
+          createdAt: r.createdAt,
+          verifiedPurchase,
+          orderId: match?.orderId || null,
+          deliveredAt: match?.deliveredAt || null,
+          suspicious,
+        });
+      }
+    }
+
+    reviews.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const stats = {
+      total: reviews.length,
+      verified: reviews.filter((r) => r.verifiedPurchase).length,
+      flagged: reviews.filter((r) => r.suspicious).length,
+      withMedia: reviews.filter((r) => r.photos.length > 0 || r.videos.length > 0).length,
+    };
+
+    res.json({ success: true, stats, reviews });
   } catch (error) {
     next(error);
   }

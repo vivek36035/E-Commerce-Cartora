@@ -24,6 +24,7 @@ import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import ProductCard from '../components/ProductCard';
 import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import {
@@ -35,9 +36,25 @@ import {
   resolveImageUrl,
 } from '../utils/format';
 
+const RETURN_REASONS = [
+  'Damaged or defective product',
+  'Wrong item delivered',
+  'Size or fit issue',
+  'Quality not as expected',
+  'Missing parts or accessories',
+  'Changed my mind',
+];
+
+const RETURN_STATUS_STYLES = {
+  Pending: 'bg-amber-100 text-amber-900 border-amber-300',
+  Approved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  Rejected: 'bg-rose-100 text-rose-800 border-rose-300',
+};
+
 const TABS = [
   { id: 'profile', label: 'Edit Profile', icon: User },
-  { id: 'orders', label: 'Returns & Orders', icon: Package },
+  { id: 'orders', label: 'Orders', icon: Package },
+  { id: 'returns', label: 'Returns', icon: RotateCcw },
   { id: 'favourites', label: 'Favourites', icon: Heart },
   { id: 'addresses', label: 'Saved Addresses', icon: MapPin },
   { id: 'bank', label: 'Bank Details', icon: Landmark },
@@ -82,6 +99,10 @@ const ProfilePage = () => {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [reviewStatusByProduct, setReviewStatusByProduct] = useState({});
+  const [returnModalOrder, setReturnModalOrder] = useState(null);
+  const [returnReason, setReturnReason] = useState(RETURN_REASONS[0]);
+  const [returnComment, setReturnComment] = useState('');
+  const [returnBusy, setReturnBusy] = useState(false);
 
   // Saved Addresses
   const storagePrefix = `cartora_${user?._id || 'guest'}`;
@@ -142,7 +163,7 @@ const ProfilePage = () => {
   }, [subs, storagePrefix]);
 
   useEffect(() => {
-    if (activeTab === 'orders') {
+    if (activeTab === 'orders' || activeTab === 'returns') {
       const fetchOrders = async () => {
         setOrdersLoading(true);
         try {
@@ -571,25 +592,83 @@ const ProfilePage = () => {
                               </div>
                             ))}
                           </div>
-                          <div className="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between gap-2">
-                            <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1">
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              7-day easy return eligible
-                            </span>
-                            {order.status === 'Delivered' && order.items?.[0] && (() => {
-                              const pid = String(
-                                order.items[0].product?._id || order.items[0].product || order.items[0]._id
-                              );
-                              const revStatus = reviewStatusByProduct[pid];
-                              const showEdit = revStatus?.hasReviewed && !revStatus?.canReview;
+                          <div className="mt-4 pt-3 border-t border-amber-100 flex flex-wrap items-center justify-between gap-2">
+                            {(() => {
+                              const retStatus = order.returnRequest?.status || 'None';
+                              const deliveredRef = order.deliveredAt || order.updatedAt || order.createdAt;
+                              const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+                              const elapsedMs = deliveredRef
+                                ? Date.now() - new Date(deliveredRef).getTime()
+                                : 0;
+                              const withinReturnWindow =
+                                order.status === 'Delivered' && elapsedMs <= sevenDaysMs;
+                              const daysLeft = withinReturnWindow
+                                ? Math.max(0, Math.ceil((sevenDaysMs - elapsedMs) / (24 * 60 * 60 * 1000)))
+                                : 0;
+                              const canRequestReturn =
+                                withinReturnWindow && retStatus === 'None';
+
                               return (
-                                <Link
-                                  to={`/products/${pid}#reviews`}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
-                                >
-                                  {showEdit ? 'Edit Review' : 'Write a Review'}
-                                </Link>
+                                <>
+                                  <span
+                                    className={`text-xs font-semibold flex items-center gap-1 ${
+                                      order.status === 'Delivered' && !withinReturnWindow && retStatus === 'None'
+                                        ? 'text-[#767676]'
+                                        : 'text-emerald-700'
+                                    }`}
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                    {retStatus !== 'None'
+                                      ? `Return ${retStatus}`
+                                      : order.status === 'Delivered'
+                                      ? withinReturnWindow
+                                        ? `Return eligible (${daysLeft} day${daysLeft === 1 ? '' : 's'} left)`
+                                        : 'Return window closed (7 days passed)'
+                                      : '7-day easy return after delivery'}
+                                  </span>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {canRequestReturn && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setReturnModalOrder(order);
+                                          setReturnReason(RETURN_REASONS[0]);
+                                          setReturnComment('');
+                                        }}
+                                        className="px-3.5 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-[#ffd814] text-[#131921] text-xs font-bold shadow-xs"
+                                      >
+                                        Return Order
+                                      </button>
+                                    )}
+                                    {order.status === 'Delivered' &&
+                                      (retStatus === 'Pending' || retStatus === 'Approved') && (
+                                        <span
+                                          className={`px-3 py-1 rounded-full text-[11px] font-bold border ${RETURN_STATUS_STYLES[retStatus]}`}
+                                        >
+                                          Return {retStatus}
+                                        </span>
+                                      )}
+                                    {order.status === 'Delivered' && order.items?.[0] && (() => {
+                                      const pid = String(
+                                        order.items[0].product?._id ||
+                                          order.items[0].product ||
+                                          order.items[0]._id
+                                      );
+                                      const revStatus = reviewStatusByProduct[pid];
+                                      const showEdit = revStatus?.hasReviewed && !revStatus?.canReview;
+                                      return (
+                                        <Link
+                                          to={`/products/${pid}#reviews`}
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                                        >
+                                          {showEdit ? 'Edit Review' : 'Write a Review'}
+                                        </Link>
+                                      );
+                                    })()}
+                                  </div>
+                                </>
                               );
                             })()}
                           </div>
@@ -612,7 +691,121 @@ const ProfilePage = () => {
                 </div>
               )}
 
-              {/* 3. FAVOURITES / WISHLIST — water-blue background, image only */}
+              {/* 2b. CUSTOMER RETURNS PANEL */}
+              {activeTab === 'returns' && (
+                <div className="space-y-4">
+                  {ordersLoading ? (
+                    <LoadingSpinner label="Loading your returns..." />
+                  ) : orders.filter((o) => o.returnRequest?.status && o.returnRequest.status !== 'None').length === 0 ? (
+                    <div className="text-center py-12 bg-white rounded-2xl border border-gray-300">
+                      <RotateCcw className="h-10 w-10 text-amber-500 mx-auto mb-3" />
+                      <h3 className="text-base font-bold text-[#131921]">No return requests yet</h3>
+                      <p className="text-xs text-[#565959] mt-1 mb-5">
+                        Open any delivered order in the Orders tab and click &ldquo;Return Order&rdquo; to request a return.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setTab('orders')}
+                        className="inline-flex px-5 py-2 rounded-lg bg-[#232f3e] text-[#ffd814] text-xs font-bold"
+                      >
+                        Go to Orders
+                      </button>
+                    </div>
+                  ) : (
+                    orders
+                      .filter((o) => o.returnRequest?.status && o.returnRequest.status !== 'None')
+                      .map((order) => {
+                        const req = order.returnRequest;
+                        return (
+                          <div
+                            key={order._id}
+                            className={`rounded-2xl border bg-white p-5 shadow-xs space-y-3 ${
+                              req.status === 'Approved'
+                                ? 'border-emerald-400'
+                                : req.status === 'Rejected'
+                                ? 'border-rose-300'
+                                : 'border-amber-400'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200">
+                              <div>
+                                <p className="text-sm font-extrabold text-[#131921]">
+                                  Order #{order.orderNumber || order._id.slice(-8).toUpperCase()}
+                                </p>
+                                <p className="text-[11px] text-[#565959]">
+                                  Requested on {formatDate(req.requestedAt)}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                                    RETURN_STATUS_STYLES[req.status] || RETURN_STATUS_STYLES.Pending
+                                  }`}
+                                >
+                                  Return {req.status}
+                                </span>
+                                <span className="text-sm font-extrabold text-[#131921]">
+                                  {formatPrice(order.totalAmount)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2.5">
+                              {(order.items || []).map((it, idx) => (
+                                <div
+                                  key={`${it.product}-${idx}`}
+                                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#faf9f6] border border-gray-200"
+                                >
+                                  <img
+                                    src={resolveImageUrl(it.image)}
+                                    alt={it.name}
+                                    onError={(e) => {
+                                      e.currentTarget.onerror = null;
+                                      e.currentTarget.src = getFallbackImage(it.name);
+                                    }}
+                                    className="h-10 w-10 rounded-lg object-cover bg-white"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-[#131921] truncate max-w-[180px]">
+                                      {it.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#565959]">
+                                      Qty {it.quantity} · {it.size || 'Free Size'}
+                                    </p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 text-xs space-y-1">
+                              <p className="font-bold text-[#131921]">
+                                Reason: <span className="text-[#c45500]">{req.reason}</span>
+                              </p>
+                              {req.comment && <p className="text-[#374151]">Note: “{req.comment}”</p>}
+                              {req.status === 'Approved' && (
+                                <p className="text-emerald-800 font-bold pt-1 border-t border-amber-200">
+                                  Return Approved! {req.adminNote || 'Pickup & refund will be processed shortly.'}
+                                </p>
+                              )}
+                              {req.status === 'Rejected' && (
+                                <p className="text-rose-700 font-bold pt-1 border-t border-amber-200">
+                                  Return Rejected. {req.adminNote || 'Contact support if you need help.'}
+                                </p>
+                              )}
+                              {req.status === 'Pending' && (
+                                <p className="text-amber-800 font-semibold pt-1 border-t border-amber-200">
+                                  Waiting for Admin verification. We&apos;ll notify you once approved.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                  )}
+                </div>
+              )}
+
+              {/* 3. FAVOURITES / WISHLIST — full product cards matching main dashboard */}
               {activeTab === 'favourites' && (
                 <div className="-m-6 p-6 bg-gradient-to-b from-[#e0f2fe] via-[#d2eefc] to-[#e0f2fe] min-h-[260px]">
                   {wishlist.length === 0 ? (
@@ -630,38 +823,9 @@ const ProfilePage = () => {
                       </Link>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
                       {wishlist.map((item) => (
-                        <div
-                          key={item._id}
-                          className="relative aspect-square rounded-2xl overflow-hidden shadow-md group"
-                        >
-                          <Link
-                            to={`/products/${item._id}`}
-                            className="block w-full h-full"
-                            title={item.name}
-                          >
-                            <img
-                              src={resolveImageUrl(item.image)}
-                              alt={item.name}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = getFallbackImage(item.category);
-                              }}
-                              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-                            />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => removeFromWishlist(item._id)}
-                            aria-label="Remove from favourites"
-                            className="absolute top-2.5 right-2.5 h-8 w-8 rounded-full bg-white/95 shadow-sm flex items-center justify-center hover:scale-110 transition-transform"
-                          >
-                            <Heart className="h-4 w-4 fill-rose-500 text-rose-500" />
-                          </button>
-                        </div>
+                        <ProductCard key={item._id} product={item} />
                       ))}
                     </div>
                   )}
@@ -1146,6 +1310,107 @@ const ProfilePage = () => {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Request Return Modal */}
+      {returnModalOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => !returnBusy && setReturnModalOrder(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl border border-gray-500 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 bg-[#ffd814] text-[#131921] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="h-5 w-5" />
+                <div>
+                  <h3 className="text-base font-extrabold">Request a Return</h3>
+                  <p className="text-[11px] font-semibold text-[#131921]/80">
+                    Order #{returnModalOrder.orderNumber || returnModalOrder._id.slice(-8).toUpperCase()}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReturnModalOrder(null)}
+                className="p-1 rounded-full hover:bg-black/10"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReturnBusy(true);
+                try {
+                  const { data } = await api.post(`/orders/${returnModalOrder._id}/return`, {
+                    reason: returnReason,
+                    comment: returnComment.trim(),
+                  });
+                  setOrders((prev) =>
+                    prev.map((o) => (o._id === returnModalOrder._id ? data.order : o))
+                  );
+                  showToast(data.message);
+                  setReturnModalOrder(null);
+                  setTab('returns');
+                } catch (err) {
+                  showToast(err.message, 'error');
+                } finally {
+                  setReturnBusy(false);
+                }
+              }}
+              className="p-6 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1.5">
+                  Why are you returning this item? *
+                </label>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-gray-300 rounded-xl font-semibold focus:outline-none focus:border-[#131921]"
+                >
+                  {RETURN_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#565959] mb-1.5">
+                  Additional Details (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={returnComment}
+                  onChange={(e) => setReturnComment(e.target.value)}
+                  placeholder="Describe the issue (e.g. packaging damaged, wrong size received)..."
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#faf9f6] border border-gray-300 rounded-xl focus:outline-none focus:border-[#131921]"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={returnBusy}
+                  onClick={() => setReturnModalOrder(null)}
+                  className="px-4 py-2 rounded-full border border-gray-300 text-xs font-bold text-[#1F2937] hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={returnBusy}
+                  className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-60"
+                >
+                  {returnBusy ? 'Submitting...' : 'Submit Return Request'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

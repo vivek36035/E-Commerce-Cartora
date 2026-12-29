@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Users, Eye, Mail, Phone, MapPin, Megaphone, Trash2 } from 'lucide-react';
 import api from '../../api/axios';
 import AdminLayout from '../../components/AdminLayout';
@@ -9,12 +10,13 @@ import { formatDate, formatPrice, getInitials } from '../../utils/format';
 
 const AdminCustomersPage = () => {
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [sort, setSort] = useState('newest');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'blocked'
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(() => searchParams.get('customerId') || null);
   const [announcements, setAnnouncements] = useState([]);
   const [annTitle, setAnnTitle] = useState('');
   const [annMsg, setAnnMsg] = useState('');

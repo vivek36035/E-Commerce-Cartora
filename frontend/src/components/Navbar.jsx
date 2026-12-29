@@ -13,12 +13,21 @@ import {
   ChevronDown,
   ShieldCheck,
   Bell,
+  Heart,
 } from 'lucide-react';
 import api from '../api/axios';
 import { formatDate, formatPrice, ORDER_STATUS_STYLES } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import {
+  clearAllNotifs,
+  getAnnNotifKey,
+  getNotifState,
+  getOrderNotifKey,
+  markNotifsSeen,
+  subscribeNotifs,
+} from '../utils/notifications';
 
 const CATEGORIES = ['All', 'Audio', 'Electronics', 'Apparel', 'Home & Living', 'Accessories'];
 
@@ -33,6 +42,7 @@ const Navbar = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [orderNotifs, setOrderNotifs] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [notifVersion, setNotifVersion] = useState(0);
   const [liveCity, setLiveCity] = useState(() => {
     try {
       return localStorage.getItem('cartora_live_city') || '';
@@ -136,7 +146,7 @@ const Navbar = () => {
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated || isAdmin) {
+    if (!isAuthenticated) {
       setOrderNotifs([]);
       setAnnouncements([]);
       return;
@@ -154,7 +164,35 @@ const Navbar = () => {
       }
     };
     loadNotifs();
-  }, [isAuthenticated, isAdmin]);
+  }, [isAuthenticated]);
+
+  useEffect(() => subscribeNotifs(() => setNotifVersion((v) => v + 1)), []);
+
+  // Compute visible (not cleared) and unread (not seen) notifications
+  const notifState = getNotifState(user?._id);
+  const visibleAnnouncements = announcements.filter((a) => !notifState.cleared.has(getAnnNotifKey(a)));
+  const visibleOrderNotifs = orderNotifs.filter((o) => !notifState.cleared.has(getOrderNotifKey(o)));
+  const allVisibleKeys = [
+    ...visibleAnnouncements.map(getAnnNotifKey),
+    ...visibleOrderNotifs.map(getOrderNotifKey),
+  ];
+  const unreadCount = allVisibleKeys.filter((k) => !notifState.seen.has(k)).length;
+  // Touch notifVersion so React re-computes when localStorage updates from NotificationsPage
+  void notifVersion;
+
+  const handleToggleNotifs = () => {
+    const nextOpen = !notifOpen;
+    setNotifOpen(nextOpen);
+    if (nextOpen && unreadCount > 0) {
+      markNotifsSeen(user?._id, allVisibleKeys);
+    }
+  };
+
+  const handleClearAllNotifs = () => {
+    if (allVisibleKeys.length === 0) return;
+    clearAllNotifs(user?._id, allVisibleKeys);
+    showToast('All notifications cleared');
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -345,40 +383,51 @@ const Navbar = () => {
               <span className="text-xs sm:text-sm font-bold text-white">&amp; Orders</span>
             </Link>
 
-            {/* Customer Notification Bell (Order & Account Updates) */}
-            {isAuthenticated && !isAdmin && (
+            {/* Notification Bell (Order & Account Updates — for both customers & admin) */}
+            {isAuthenticated && (
               <div className="relative" ref={notifRef}>
                 <button
                   type="button"
-                  onClick={() => setNotifOpen((o) => !o)}
+                  onClick={handleToggleNotifs}
                   className="relative p-2 rounded border border-transparent hover:border-white text-white cursor-pointer"
                   aria-label="Notifications"
                 >
                   <Bell className="h-5 w-5" />
-                  {(orderNotifs.length + announcements.length) > 0 && (
+                  {unreadCount > 0 && (
                     <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#f08804] text-[#131921] text-[10px] font-extrabold flex items-center justify-center">
-                      {orderNotifs.length + announcements.length}
+                      {unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
                   <div className="absolute right-0 mt-1.5 w-80 rounded-lg bg-white text-[#0f1111] border border-gray-500 shadow-2xl overflow-hidden z-50">
-                    <div className="px-4 py-3 bg-[#ffd814] text-[#131921] flex items-center justify-between">
+                    <div className="px-4 py-3 bg-[#ffd814] text-[#131921] flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold flex items-center gap-1.5">
                         <Bell className="h-4 w-4" />
-                        Order &amp; Account Updates
+                        Notifications
                       </span>
-                      <Link
-                        to="/notifications"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-[11px] font-bold hover:underline"
-                      >
-                        View All
-                      </Link>
+                      <div className="flex items-center gap-2.5">
+                        {allVisibleKeys.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearAllNotifs}
+                            className="text-[11px] font-bold text-rose-700 hover:underline"
+                          >
+                            Clear All
+                          </button>
+                        )}
+                        <Link
+                          to="/notifications"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] font-bold hover:underline"
+                        >
+                          View All
+                        </Link>
+                      </div>
                     </div>
                     <div className="max-h-80 overflow-y-auto divide-y divide-[#eee]">
-                      {announcements.map((a) => (
+                      {visibleAnnouncements.map((a) => (
                         <div key={a._id} className="px-4 py-3 bg-amber-50/70">
                           <div className="flex items-center justify-between gap-2">
                             <span className="px-2 py-0.5 rounded bg-[#232f3e] text-[#febd69] text-[9px] font-bold uppercase tracking-wider">
@@ -393,12 +442,12 @@ const Navbar = () => {
                         </div>
                       ))}
 
-                      {orderNotifs.length === 0 && announcements.length === 0 ? (
-                        <p className="p-4 text-xs text-center text-[#565959]">
-                          No order updates yet. Welcome to Cartora!
+                      {visibleOrderNotifs.length === 0 && visibleAnnouncements.length === 0 ? (
+                        <p className="p-5 text-xs text-center text-[#565959]">
+                          No new notifications right now.
                         </p>
                       ) : (
-                        orderNotifs.map((o) => (
+                        visibleOrderNotifs.map((o) => (
                           <Link
                             key={o._id}
                             to="/profile?tab=orders"
@@ -418,7 +467,13 @@ const Navbar = () => {
                               </span>
                             </div>
                             <p className="text-[11px] text-[#565959] mt-1">
-                              {o.status === 'Shipped'
+                              {o.returnRequest?.status === 'Approved'
+                                ? `Return Approved! ${o.returnRequest.adminNote || 'Check Returns tab for details.'}`
+                                : o.returnRequest?.status === 'Rejected'
+                                ? `Return Rejected. ${o.returnRequest.adminNote || 'Check Returns tab for details.'}`
+                                : o.returnRequest?.status === 'Pending'
+                                ? 'Return request submitted — waiting for Admin verification.'
+                                : o.status === 'Shipped'
                                 ? 'Your order has been shipped and is on the way!'
                                 : o.status === 'Delivered'
                                 ? 'Delivered! You can now rate & review this item.'
@@ -439,6 +494,16 @@ const Navbar = () => {
                 )}
               </div>
             )}
+
+            {/* Favourites / Wishlist */}
+            <Link
+              to="/profile?tab=favourites"
+              className="relative p-2 rounded border border-transparent hover:border-white text-white"
+              aria-label="Favourites"
+              title="Favourites"
+            >
+              <Heart className="h-5 w-5" />
+            </Link>
 
             {/* Cart */}
             <button

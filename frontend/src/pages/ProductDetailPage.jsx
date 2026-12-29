@@ -26,6 +26,7 @@ import { useToast } from '../context/ToastContext';
 import LoadingSpinner from '../components/LoadingSpinner';
 import CameraModal from '../components/CameraModal';
 import PriceHistoryChart from '../components/PriceHistoryChart';
+import ProductCard from '../components/ProductCard';
 import { formatDate, formatPrice, getFallbackImage, resolveImageUrl } from '../utils/format';
 
 const ProductDetailPage = () => {
@@ -37,6 +38,7 @@ const ProductDetailPage = () => {
   const { showToast } = useToast();
 
   const [product, setProduct] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [activeImage, setActiveImage] = useState('');
   const [isHoveringGallery, setIsHoveringGallery] = useState(false);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
@@ -84,6 +86,54 @@ const ProductDetailPage = () => {
             : [];
         setActiveImage(gallery[0] || '');
         setSelectedSize(data.product?.sizes?.[0] || '');
+
+        // Load STRICT related products (same product type only — never unrelated items!)
+        try {
+          const current = data.product;
+          const currentId = current?._id;
+          const cat = current?.category;
+          const stopWords = new Set([
+            'the', 'and', 'for', 'with', 'new', 'pro', 'plus', 'max', 'mini', 'lite',
+            'series', 'edition', 'classic', 'modern', 'smart', 'portable', 'wireless',
+            'studio', 'analog', 'digital', 'instant', 'minimalist', 'sculpted', 'heritage',
+            'botanical', 'single', 'pack', 'set', 'size', 'free', 'men', 'women', 'kids',
+            'by', 'in', 'of', 'to', 'on', 'at', 'a', 'an', 'stone', 'sand', 'black', 'white',
+            'red', 'blue', 'green', 'gold', 'silver', 'brown', 'grey', 'gray', 'pink',
+            'cotton', 'leather', 'knit', 'linen', 'merino', 'ceramic', 'steel', 'metal',
+          ]);
+          const extractKeywords = (str = '') =>
+            String(str)
+              .toLowerCase()
+              .replace(/[^a-z0-9\s]/g, ' ')
+              .split(/\s+/)
+              .map((w) => (w.length > 3 ? w.replace(/(es|s)$/i, '') : w))
+              .filter((w) => w.length >= 3 && !stopWords.has(w) && !/^\d+$/.test(w));
+
+          const keywords = extractKeywords(current?.name);
+
+          // Search across all store products so e.g. "Smart Watch" (Electronics) ALSO finds "Wristwatch" (Accessories)
+          const allRes = await api.get('/products?limit=100');
+          const candidates = (allRes.data?.products || []).filter((p) => p._id !== currentId);
+
+          const typeMatches = keywords.length > 0
+            ? candidates.filter((p) => {
+                const hay = String(p.name || '').toLowerCase();
+                return keywords.some((kw) => hay.includes(kw));
+              })
+            : [];
+
+          // Fallback ONLY if no name keyword exists: same exact category (never random other categories)
+          const finalRelated =
+            typeMatches.length > 0
+              ? typeMatches
+              : keywords.length === 0 && cat
+              ? candidates.filter((p) => p.category === cat)
+              : [];
+
+          setRelatedProducts(finalRelated.slice(0, 8));
+        } catch {
+          setRelatedProducts([]);
+        }
 
         if (isAuthenticated) {
           try {
@@ -224,7 +274,7 @@ const ProductDetailPage = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-6 py-5">
       <Link
         to="/shop"
         className="inline-flex items-center gap-2 text-sm font-medium text-[#66635c] hover:text-[#111111] mb-5 transition-colors"
@@ -233,9 +283,9 @@ const ProductDetailPage = () => {
         Back to Catalog
       </Link>
 
-      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-        {/* Flipkart-style Multi-Image Gallery */}
-        <div className="lg:col-span-5 space-y-3">
+      <div className="grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Flipkart-style Multi-Image Gallery (sticky on desktop so left side stays balanced) */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-3">
           {(() => {
             const gallery =
               Array.isArray(product.images) && product.images.length > 0
@@ -657,6 +707,28 @@ const ProductDetailPage = () => {
           </table>
         </div>
       </section>
+
+      {/* Related Products — shown right after Product Details */}
+      {relatedProducts.length > 0 && (
+        <section className="mt-12 pt-8 border-t border-[#e7e4dc]">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#131921]">
+              Related Products
+            </h2>
+            <Link
+              to={`/shop?category=${encodeURIComponent(product.category)}`}
+              className="text-xs sm:text-sm font-bold text-[#007185] hover:text-[#c45500] hover:underline"
+            >
+              See more in {product.category} →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+            {relatedProducts.map((item) => (
+              <ProductCard key={item._id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Customer Reviews & Photo Upload Section */}
       <section id="reviews" className="mt-14 pt-10 border-t border-[#e7e4dc] space-y-8">

@@ -298,6 +298,9 @@ export const updateOrderStatus = async (req, res, next) => {
     }
 
     order.status = status;
+    if (prevStatus !== 'Delivered' && status === 'Delivered') {
+      order.deliveredAt = new Date();
+    }
     await order.save();
 
     // Restore product & variant stock automatically when cancelling an active order
@@ -323,6 +326,205 @@ export const updateOrderStatus = async (req, res, next) => {
         prevStatus !== 'Cancelled' && status === 'Cancelled'
           ? 'Order cancelled and stock restored'
           : `Order status updated to ${status}`,
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Request a return for a delivered order (Customer)
+// @route   POST /api/orders/:id/return
+// @access  Private
+export const requestOrderReturn = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      throw new Error('Order not found');
+    }
+    if (String(order.user) !== String(req.user._id)) {
+      res.status(403);
+      throw new Error('Not authorized to request a return for this order');
+    }
+    if (order.status !== 'Delivered') {
+      res.status(400);
+      throw new Error('Only delivered orders can be returned');
+    }
+    const deliveredRef = order.deliveredAt || order.updatedAt || order.createdAt;
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    if (deliveredRef && Date.now() - new Date(deliveredRef).getTime() > sevenDaysMs) {
+      res.status(400);
+      throw new Error('Return window expired. Returns are only allowed within 7 days of delivery.');
+    }
+    const existingStatus = order.returnRequest?.status || 'None';
+    if (existingStatus !== 'None') {
+      res.status(409);
+      throw new Error(
+        existingStatus === 'Rejected'
+          ? 'A return request for this order was already rejected and cannot be re-submitted.'
+          : `Return request is already ${existingStatus.toLowerCase()}`
+      );
+    }
+
+    const reason = String(req.body.reason || '').trim();
+    const comment = String(req.body.comment || '').trim().slice(0, 500);
+    if (!reason) {
+      res.status(400);
+      throw new Error('Please select a reason for return');
+    }
+
+    order.returnRequest = {
+      status: 'Pending',
+      reason,
+      comment,
+      adminNote: '',
+      requestedAt: new Date(),
+      resolvedAt: null,
+      stockRestored: false,
+      restockedAt: null,
+    };
+    await order.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Return request submitted! Our team will verify and respond shortly.',
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get all return requests (Admin only)
+// @route   GET /api/orders/returns
+// @access  Private/Admin
+export const getReturnRequests = async (_req, res, next) => {
+  try {
+    const returns = await Order.find({
+      'returnRequest.status': { $in: ['Pending', 'Approved', 'Rejected'] },
+    })
+      .sort({ 'returnRequest.requestedAt': -1, updatedAt: -1 })
+      .populate('user', 'name email phone');
+
+    const stats = {
+      total: returns.length,
+      pending: returns.filter((o) => o.returnRequest?.status === 'Pending').length,
+      approved: returns.filter((o) => o.returnRequest?.status === 'Approved').length,
+      rejected: returns.filter((o) => o.returnRequest?.status === 'Rejected').length,
+    };
+
+    res.json({ success: true, stats, returns });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Approve or reject a return request (Admin only)
+// @route   PATCH /api/orders/:id/return
+// @access  Private/Admin
+export const resolveReturnRequest = async (req, res, next) => {
+  try {
+    const { action, adminNote = '' } = req.body;
+    if (!['Approved', 'Rejected'].includes(action)) {
+      res.status(400);
+      throw new Error('Invalid action. Use "Approved" or "Rejected".');
+    }
+
+    const order = await Order.findById(req.params.id).populate('user', 'name email phone');
+    if (!order) {
+      res.status(404);
+      throw new Error('Order not found');
+    }
+    if (!order.returnRequest || order.returnRequest.status === 'None') {
+      res.status(400);
+      throw new Error('No return request exists for this order');
+    }
+    if (order.returnRequest.status !== 'Pending') {
+      res.status(409);
+      throw new Error(
+        `This return request is already ${order.returnRequest.status.toLowerCase()} and cannot be changed.`
+      );
+    }
+
+    order.returnRequest.status = action;
+    order.returnRequest.adminNote = String(adminNote || '').trim().slice(0, 500);
+    order.returnRequest.resolvedAt = new Date();
+    // Do NOT auto-restock on approval — Admin must inspect/clean & click "Verify & Add to Stock"
+    await order.save();
+
+    res.json({
+      success: true,
+      message:
+        action === 'Approved'
+          ? 'Return approved! Item is now awaiting inspection before adding back to stock.'
+          : 'Return request rejected.',
+      order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Verify/clean returned items and add them back to sellable stock (Admin only)
+// @route   POST /api/orders/:id/return/restock
+// @access  Private/Admin
+export const restockReturnedOrder = async (req, res, next) => {
+  try {
+    // Atomically claim the order so concurrent requests can never double-restock
+    const order = await Order.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        'returnRequest.status': 'Approved',
+        'returnRequest.stockRestored': { $ne: true },
+      },
+      {
+        $set: {
+          'returnRequest.stockRestored': true,
+          'returnRequest.restockedAt': new Date(),
+        },
+      },
+      { new: true }
+    ).populate('user', 'name email phone');
+
+    if (!order) {
+      const existing = await Order.findById(req.params.id).select('returnRequest');
+      if (!existing) {
+        res.status(404);
+        throw new Error('Order not found');
+      }
+      if (existing.returnRequest?.status !== 'Approved') {
+        res.status(400);
+        throw new Error('Only approved returns can be verified and restocked');
+      }
+      res.status(409);
+      throw new Error('This returned order has already been verified and added to stock');
+    }
+
+    const missingProducts = [];
+    await Promise.all(
+      (order.items || []).map(async (item) => {
+        const updatedVariant = await Product.findOneAndUpdate(
+          { _id: item.product, 'variantStock.label': item.size },
+          { $inc: { stock: item.quantity, 'variantStock.$.stock': item.quantity } }
+        );
+        if (!updatedVariant) {
+          const updatedMain = await Product.findByIdAndUpdate(item.product, {
+            $inc: { stock: item.quantity },
+          });
+          if (!updatedMain) {
+            missingProducts.push(item.name || String(item.product));
+          }
+        }
+      })
+    );
+
+    res.json({
+      success: true,
+      message:
+        missingProducts.length > 0
+          ? `Verified! Note: deleted product(s) skipped: ${missingProducts.join(', ')}`
+          : 'Returned items verified and added back to live stock!',
       order,
     });
   } catch (error) {

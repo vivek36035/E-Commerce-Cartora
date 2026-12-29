@@ -179,24 +179,29 @@ const ShopPage = () => {
             />
           </button>
           {openSections.size && (
-            <div className="px-4 pb-3.5 flex flex-wrap gap-1.5">
-              {facets.sizes.map((sz) => {
-                const active = selectedSizes.some((x) => x.toLowerCase() === sz.toLowerCase());
-                return (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => toggleMultiParam('size', sz)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
-                      active
-                        ? 'bg-[#131921] text-[#ffd814] border-[#131921]'
-                        : 'bg-[#faf9f6] text-[#1F2937] border-gray-300 hover:border-[#131921]'
-                    }`}
-                  >
-                    {sz}
-                  </button>
-                );
-              })}
+            <div className="px-4 pb-3.5 space-y-2">
+              <p className="text-[11px] font-medium text-emerald-700">
+                Showing in-stock variants only
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {facets.sizes.map((sz) => {
+                  const active = selectedSizes.some((x) => x.toLowerCase() === sz.toLowerCase());
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => toggleMultiParam('size', sz)}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        active
+                          ? 'bg-[#131921] text-[#ffd814] border-[#131921]'
+                          : 'bg-[#faf9f6] text-[#1F2937] border-gray-300 hover:border-[#131921]'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

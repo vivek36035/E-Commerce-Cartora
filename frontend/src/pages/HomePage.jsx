@@ -1,6 +1,16 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Truck, RotateCcw, Zap, Headphones, Star } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  ShieldCheck,
+  Truck,
+  RotateCcw,
+  Zap,
+  Headphones,
+  Star,
+} from 'lucide-react';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { formatPrice, resolveImageUrl, getFallbackImage } from '../utils/format';
@@ -79,6 +89,215 @@ const HotDealsSpotlight = memo(({ products }) => {
 });
 
 HotDealsSpotlight.displayName = 'HotDealsSpotlight';
+
+// Interactive auto-scrolling Hot Deals marquee: auto-scrolls smoothly, pauses on hover/touch,
+// AND lets customers manually scroll back/forth with < > arrows, swipe, or drag.
+const HotDealsMarquee = memo(({ products }) => {
+  const scrollerRef = useRef(null);
+  const pausedRef = useRef(false);
+  const halfRef = useRef(0);
+  const posRef = useRef(0);
+  const dragRef = useRef({ active: false, startX: 0, startScroll: 0, moved: false });
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || products.length === 0) return;
+
+    const measure = () => {
+      halfRef.current = el.scrollWidth / 2;
+    };
+    measure();
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+
+    let rafId = 0;
+    let isVisible = true;
+    let isRunning = false;
+    let lastTime = 0;
+
+    // Sync float accumulator when user scrolls via wheel/trackpad/touch
+    const onScroll = () => {
+      if (pausedRef.current || dragRef.current.active) {
+        posRef.current = el.scrollLeft;
+      }
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+
+    const step = (ts) => {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min(50, ts - lastTime);
+      lastTime = ts;
+
+      if (!pausedRef.current && !dragRef.current.active) {
+        const half = halfRef.current;
+        if (half > 0) {
+          posRef.current += dt * 0.045;
+          if (posRef.current >= half) {
+            posRef.current -= half;
+          } else if (posRef.current <= 0) {
+            posRef.current += half;
+          }
+          el.scrollLeft = posRef.current;
+        }
+      }
+      rafId = requestAnimationFrame(step);
+    };
+
+    const start = () => {
+      if (!isRunning && isVisible && !document.hidden) {
+        isRunning = true;
+        posRef.current = el.scrollLeft;
+        lastTime = 0;
+        rafId = requestAnimationFrame(step);
+      }
+    };
+    const stop = () => {
+      isRunning = false;
+      cancelAnimationFrame(rafId);
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) start();
+        else stop();
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(el);
+
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else if (isVisible) start();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    start();
+
+    return () => {
+      stop();
+      ro.disconnect();
+      observer.disconnect();
+      el.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [products.length]);
+
+  const scrollTimerRef = useRef(null);
+
+  const scrollByCard = (direction) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const half = halfRef.current || el.scrollWidth / 2;
+    const amount = Math.min(540, Math.max(250, el.clientWidth * 0.65));
+    // Temporarily pause auto-scroll while smooth-scrolling so leaving hover never jumps
+    pausedRef.current = true;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    // Wrap seamlessly if scrolling past start or end
+    if (direction < 0 && el.scrollLeft < amount && half > 0) {
+      el.scrollLeft += half;
+    } else if (direction > 0 && el.scrollLeft + amount >= el.scrollWidth - el.clientWidth && half > 0) {
+      el.scrollLeft -= half;
+    }
+    el.scrollBy({ left: direction * amount, behavior: 'smooth' });
+    scrollTimerRef.current = setTimeout(() => {
+      posRef.current = el.scrollLeft;
+      pausedRef.current = false;
+    }, 500);
+  };
+
+  const handleMouseDown = (e) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      startX: e.pageX,
+      startScroll: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handleMouseMove = (e) => {
+    if (!dragRef.current.active) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const dx = e.pageX - dragRef.current.startX;
+    if (Math.abs(dx) > 5) dragRef.current.moved = true;
+    el.scrollLeft = dragRef.current.startScroll - dx;
+  };
+
+  const handleMouseUp = () => {
+    dragRef.current.active = false;
+  };
+
+  return (
+    <div
+      className="relative group"
+      onMouseEnter={() => {
+        pausedRef.current = true;
+      }}
+      onMouseLeave={() => {
+        pausedRef.current = false;
+        dragRef.current.active = false;
+      }}
+    >
+      {/* Manual Left Arrow — bring previous products back */}
+      <button
+        type="button"
+        onClick={() => scrollByCard(-1)}
+        aria-label="Scroll deals left"
+        className="flex absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 rounded-full bg-white border border-gray-400 shadow-lg items-center justify-center text-[#131921] hover:bg-[#ffd814] hover:border-[#131921] transition-colors cursor-pointer"
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+
+      {/* Scrollable Track */}
+      <div
+        ref={scrollerRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onClickCapture={(e) => {
+          if (dragRef.current.moved) {
+            e.preventDefault();
+            e.stopPropagation();
+            dragRef.current.moved = false;
+          }
+        }}
+        onTouchStart={() => {
+          pausedRef.current = true;
+        }}
+        onTouchEnd={() => {
+          setTimeout(() => {
+            pausedRef.current = false;
+          }, 1200);
+        }}
+        className="w-full overflow-x-auto no-scrollbar flex items-stretch gap-4 py-1 px-1 cursor-grab active:cursor-grabbing select-none"
+      >
+        {[...products, ...products].map((product, idx) => (
+          <div
+            key={`${product._id}-${idx}`}
+            className="w-[220px] sm:w-[250px] shrink-0 flex flex-col"
+          >
+            <ProductCard product={product} />
+          </div>
+        ))}
+      </div>
+
+      {/* Manual Right Arrow */}
+      <button
+        type="button"
+        onClick={() => scrollByCard(1)}
+        aria-label="Scroll deals right"
+        className="flex absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 z-20 h-10 w-10 rounded-full bg-white border border-gray-400 shadow-lg items-center justify-center text-[#131921] hover:bg-[#ffd814] hover:border-[#131921] transition-colors cursor-pointer"
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+    </div>
+  );
+});
+
+HotDealsMarquee.displayName = 'HotDealsMarquee';
 
 const CATEGORY_CARDS = [
   {
@@ -368,18 +587,7 @@ const HomePage = () => {
               See all →
             </Link>
           </div>
-          <div className="hot-deals-wrapper w-full overflow-hidden">
-            <div className="hot-deals-track items-stretch gap-4 py-1">
-              {[...hotDeals, ...hotDeals].map((product, idx) => (
-                <div
-                  key={`${product._id}-${idx}`}
-                  className="w-[220px] sm:w-[250px] shrink-0 flex flex-col"
-                >
-                  <ProductCard product={product} />
-                </div>
-              ))}
-            </div>
-          </div>
+          <HotDealsMarquee products={hotDeals} />
         </section>
       )}
 

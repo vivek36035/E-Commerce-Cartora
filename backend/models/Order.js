@@ -63,6 +63,24 @@ const orderSchema = new mongoose.Schema(
       enum: ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
       default: 'Pending',
     },
+    deliveredAt: {
+      type: Date,
+      default: null,
+    },
+    returnRequest: {
+      status: {
+        type: String,
+        enum: ['None', 'Pending', 'Approved', 'Rejected'],
+        default: 'None',
+      },
+      reason: { type: String, trim: true, default: '' },
+      comment: { type: String, trim: true, default: '' },
+      adminNote: { type: String, trim: true, default: '' },
+      requestedAt: { type: Date, default: null },
+      resolvedAt: { type: Date, default: null },
+      stockRestored: { type: Boolean, default: false },
+      restockedAt: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,
